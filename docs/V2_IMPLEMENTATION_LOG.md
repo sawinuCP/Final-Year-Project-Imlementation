@@ -1,0 +1,69 @@
+# V2 implementation log and research protocol
+
+This document explains what changed on `v2-impls` in plain language. It records **engineering checks separately from research results**. The project still asks whether a latent forecaster can detect and reduce error after an input shortcut breaks. A successful code run does not answer that question by itself.
+
+## Current phase status
+
+| Phase | Goal | Status and evidence |
+|---|---|---|
+| 0. Define the method | Decide what the intervention changes and what counts as evidence | **Specified for this version:** a training-derived orthogonal **latent-state** projection. It does not edit neural network weights. Claims and slides must be brought into line with this choice. |
+| 1. Make the shortcut experiment valid | Use only information available at forecast time | **Implemented and checked.** Injector takes `X` only. Focused tests pass. On ETTh1, the sampled ID cue/future-OT correlation is 0.937 train, 0.866 validation, 0.796 test; the shifted cue has roughly the opposite sign. These correlations show a usable controlled sensor-artifact stress test, not proof of a naturally occurring causal shortcut. |
+| 2. Make the intervention mathematically real | Measure a shortcut-sensitive direction and project it out | **Implemented and algebraically checked.** Paired clean/artifact **training** windows give a rank-1 direction in `Z_inv`; `P = I - UUᵀ` is saved with Stage 1. Tests check symmetry, idempotence, annihilation and preservation of an orthogonal direction. Forecast benefit is **unverified**. |
+| 3. Make a repeatable run | One command for verification, training, benchmark and artifacts | **Wired and CPU-smoke tested.** `scripts/run_v2_experiment.py` runs stages in order. The one-epoch/two-batch smoke trained fresh checkpoints and produced a benchmark. It is **not a research result**. |
+| 4. Validate monitoring and repair | Detect OOD without excessive false alarms, then improve OOD error | **Open.** The gate now acts per window and reports AUROC/AUPRC on a later validation segment. The latest two-batch smoke selected MC variance from calibration (AUROC 0.592 there), but later validation AUROC was 0.490 with 0% alarms in either group. Repair did not run. These results do not support detection or repair; radar remains diagnostic (`gamma=0`). |
+| 4a. Check where useful signal lives | Compare `Z_inv`, `Z_e`, and both as forecast inputs | **Exploratory probes added.** A ridge probe predicts mean future OT. A separate equal-parameter PatchTST comparison forecasts the full horizon with `Z_inv` alone or `Z_inv + Z_e`, selecting an epoch on early validation and comparing on later validation. The one-epoch/two-batch route smoke favored `Z_inv` alone on later validation, but this undertrained checkpoint cannot settle whether useful signal lives in `Z_e`. |
+| 5. Complete the dissertation-quality study | Multiple seeds, strong baselines, ablations, calibration, GPU latency | **Open.** Current baselines are local approximations, not official FOIL/InvarNet/LatentTSF reproductions. No valid sub-2 ms, calibration, or superiority claim is established. |
+
+## Previous way → current way → why
+
+| Area | Previous way | Current way | Reason |
+|---|---|---|---|
+| Synthetic cue | `inject_shortcut(X, y=future_Y)`; the training and benchmark loops supplied the answer when constructing the input | `inject_shortcut(X)` derives the artifact from the **observed history** only. Passing `y` raises a `TypeError`. | Future labels are unavailable when a real forecast is made; using them invalidated the experiment. |
+| ETTh1 split | Approximate proportional 60/20/20 over all 17,420 rows | Fixed 8,640 / 2,880 / 2,880 chronological rows (12/4/4 benchmark months); the extra rows are unused | Makes the study protocol explicit and closer to standard ETT comparisons. Ratio splitting remains available when explicitly requested. |
+| Patcher | SVD of four-dimensional `Z_e`, then arbitrary diagonal scaling of a 16-dimensional identity | Fit a direction from clean/corrupted **`Z_inv` pairs**, then apply a symmetric, idempotent rank-1 projector in the same `Z_inv` space | The previous matrix was generally not an orthogonal projector and had no justified map between spaces. The new operator has a testable meaning. |
+| Role of `Z_e` | The previous code encoded `Z_e`, but the forecaster took only `Z_inv`; the patcher used `Z_e` to build a diagonal matrix applied to `Z_inv` | The main forecaster still takes only `Z_inv`. A separate route probe tests whether `Z_e` contains useful future-target information | Neither version automatically recovers useful physical signal placed in `Z_e`. That must be measured before deciding whether to use or suppress it. |
+| Repair behavior | Re-encode at high beta but forecast from the old latent sequence; claim weight patch | On an alarm, re-encode at high beta, reforecast, then project the predicted latent state before ok ok thendecoding. Master weights stay unchanged. | Makes beta actually affect the forecast and states precisely what is modified. The extra pass counts toward measured repair time. |
+| Stage 1 Markov prior | Markov-prior network contributed to loss but its weights were omitted from the optimizer | Its parameters are optimized and saved in the Stage 1 checkpoint | Previously the transition model was random and fixed. |
+| Monitoring | MC variance threshold plus an unvalidated trace-based threshold reduction; a single alarm could affect a batch | MC variance and `Z_e` energy thresholds use ID validation windows; calibration compares their synthetic-shift AUROCs and selects a signal or disables the gate if neither clears 0.55. Alarms and repairs apply per window. The trace estimator is diagnostic (`gamma=0`). | Avoid batch cross-talk and make the detector choice measurable. Selection on a small calibration sample can overfit; later validation AUROC and false alarms must confirm it. |
+| Benchmark | At most 15 batches; invented Gaussian predictive samples, “CRPS” and “causal consistency” printed as if validated | Full validation evaluation by default after a calibration/evaluation gap; quick runs cap batches. Output reports MSE, MAE, timing, per-window alarm/repair rates, AUROC and AUPRC. No invented probabilistic/physical metric is reported. | Metrics must be computed from defensible distributions and domain constraints before claiming calibration or physical validity. |
+| Baseline naming | Local IRMv1 code called “FOIL/InvarNet”; local frozen AE called LatentTSF | Output names them “IRMv1-PatchTST” and “local frozen-AE baseline” | These implementations are not faithful reproductions of the published methods. |
+| Verification | Benchmark test silently skipped on incompatible checkpoints | Unit suite covers components; the explicit benchmark phase fails on missing/incompatible v2 checkpoints | A skipped test cannot prove the benchmark works. |
+| Dashboard | Random weights and synthetic data presented with fake intervals/repair logs; missing fields could crash | Clear demo warning, actual fields, observed target-like channel and no invented exact annihilation claim | Prevents a synthetic UI from being mistaken for empirical evidence. |
+
+## How to run
+
+From the repository root with Python 3.11+ and installed `requirements.txt`:
+
+```powershell
+python scripts/run_v2_experiment.py --phase verify
+python scripts/run_v2_experiment.py --phase diagnose
+python scripts/run_v2_experiment.py --phase routes --run-dir runs/v2_seed_42
+python scripts/run_v2_experiment.py --phase all --quick --run-dir runs/v2_smoke
+python scripts/run_v2_experiment.py --phase all --seed 42 --run-dir runs/v2_seed_42
+# Only after design choices and thresholds are frozen:
+python scripts/run_v2_experiment.py --phase final-test --seed 42 --run-dir runs/v2_seed_42
+```
+
+`--quick` trains one epoch and at most two batches per loader. It checks wiring only. Omit it for a real run. Repeat full runs with independent seeds; keep all `runs/v2_seed_*/` folders. `--phase all` compares models on **validation**, not test. The runner stores fresh checkpoints, data/config hashes, training logs, shortcut diagnostics, `latent_route_probe.json`, `forecast_route_comparison.json`, `val_results.json`, `val_monitor_metrics.json` and `val_summary.json`. Use `--phase final-test` once after the design is frozen; it writes the corresponding test files. `data/raw/ETTh1.csv` is downloaded automatically if absent. Both data and `runs/` are Git-ignored.
+
+The ridge route probe fits only on training windows, selects its ridge strength on ID validation windows, and reports both ID and shifted **validation** scores. It predicts the mean future OT. The full-horizon PatchTST route comparison gives `Z_inv`-only and combined routes the same forecaster parameter count and training budget, then evaluates them on a later validation segment after a lookback+horizon gap. It also evaluates the combined route with `Z_e` zeroed. These checks can reveal useful signal or overreliance in `Z_e`, but cannot prove causal disentanglement. A prior exploratory smoke viewed ETTh1 test scores while developing the probe, so ETTh1 is no longer a pristine confirmatory holdout for this design decision. Use another dataset or a predeclared new holdout for final independent confirmation.
+
+### Google Colab
+
+Open [Run_CausalTSF_v2_Colab.ipynb](../notebooks/Run_CausalTSF_v2_Colab.ipynb), choose a GPU runtime and run its single code cell. It clones the GitHub `v2-impls` branch, installs requirements, runs the phases in order on **validation data** and downloads a ZIP of `runs/`. **Push the branch to GitHub before using the notebook**; a local branch cannot be cloned by Colab. Set `QUICK=True` to check integration and `QUICK=False` for a full run. Record the GPU type from `manifest.json`. A single full seed is exploratory; multiple seeds and ablations are required for final claims. Run `--phase final-test` separately only after model choices are frozen.
+
+## What the current quick run showed
+
+The CPU smoke used one epoch and two batches per training/evaluation loader. It verified that Stage 1, Stage 2, local baselines, both route probes and benchmark can run with fresh v2 checkpoints. It **did not** show useful repair. Calibration selected MC variance (AUROC 0.592 on its small calibration segment). On the later validation segment, the selected monitor scored AUROC 0.490 and AUPRC 0.477 on 64 ID and 64 shifted windows; the gate flagged 0% in each group. Repaired and no-repair shifted MSE were identical (0.8812). The full-horizon route smoke gave later shifted OT MSE 0.355 for `Z_inv`-only and 0.559 for the combined route; zeroing `Z_e` in the combined route gave 0.355. These are unstable undertrained results, not a reason to discard `Z_e`. CPU time cannot establish a GPU latency target. See `runs/v2_final_smoke/` locally; this folder is intentionally not committed.
+
+## Decisions still needed before the final experiment
+
+1. **Information routing:** with fully trained encoders, compare the implemented equal-parameter `Z_inv`-only and combined full-horizon forecasters. Add a `Z_e`-only route if combined performance warrants it. If `Z_e` carries stable predictive signal, improve Stage 1 or retain it through a justified path. Do not zero it blindly.
+2. **Detector:** evaluate MC variance, `Z_e` energy, their combination and the radar against synthetic ID/OOD labels at *window* level. Inspect AUROC, AUPRC, false alarms and, for streaming data, detection delay. Current per-window gate and metrics are implemented, but not validated on full training runs.
+3. **Intervention:** measure OOD MSE/MAE before and after projection, ID damage, and an oracle shortcut direction. Validate that the learned direction transfers to the future latent forecasts. If it does not, revise the operator or report a negative result.
+4. **Representation:** measure temporal coherence, collapsed dimensions, shortcut leakage into `Z_inv`, target information retained, and beta sensitivity. Do not infer causal disentanglement from reconstruction error.
+5. **Baselines:** add a naive/DLinear baseline and a faithful or clearly documented LatentTSF and FOIL comparison. Match data splits, tuning budgets and seeds. The local IRMv1 model must never be labeled FOIL.
+6. **Uncertainty/latency:** use real observation-space forecast samples before reporting CRPS or intervals. Benchmark synchronized GPU p50/p95 and separate full-pipeline from repair-only time.
+7. **Ablations/generalization:** run no PICA, no consistency, no Markov, fixed beta, no gate, no projection, and random/oracle direction. Repeat on another dataset and shift mechanism if time permits.
+
+The report and presentation should describe the current version as **a controlled, training-intervention-based latent repair hypothesis**. It is not yet a general causal self-healing result, and the current false-alarm outcome is part of the research evidence rather than something to hide.

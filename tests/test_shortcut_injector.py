@@ -4,11 +4,11 @@ Mechanics covered here (runnable now):
     * shape/dtype preservation (FP32); non-target channels remain clean
     * sine hum: standard frequency ID; OOD = 3x frequency + pi/2 phase shift
     * baseline drift: OOD slope inversion with equal magnitude
+    * no future-target access
     * Pearson correlation helper correctness
 
-Spec Section-5 correlation gates (corr >= 90% train / <= 10% OOD against Y)
-stay skipped until the target-aligned injection loop is wired into the
-dataset pipeline.
+Forecast-target correlation is a dataset-level measurement, not a unit-test
+guarantee of this input-only transform.
 """
 
 from __future__ import annotations
@@ -74,12 +74,10 @@ def test_sine_hum_id_signal_matches_formula(clean_batch):
     inj = SyntheticShortcutInjector(
         "sine_hum", channel_idx=0, amplitude=1.5, freq=0.2, correlation_strength=0.92
     )
-    y = clean_batch[:, -96:, :]
-    out = inj.inject_shortcut(clean_batch, y=y, is_ood=False)
+    out = inj.inject_shortcut(clean_batch, is_ood=False)
     b, seq_len, _ = clean_batch.shape
     t = torch.arange(seq_len, dtype=torch.float32).unsqueeze(0).repeat(b, 1)
-    target_signal = torch.mean(y[:, :, inj.target_idx], dim=1, keepdim=True)
-    target_signal = target_signal.unsqueeze(1).repeat(1, seq_len, 1).squeeze(-1)
+    target_signal = clean_batch[:, :, inj.target_idx]
     expected = clean_batch[:, :, 0] + _expected_sine_shortcut(
         inj, target_signal, t, is_ood=False
     )
@@ -90,14 +88,12 @@ def test_sine_hum_ood_triples_frequency_and_shifts_phase(clean_batch):
     inj = SyntheticShortcutInjector(
         "sine_hum", channel_idx=0, amplitude=1.5, freq=0.2, correlation_strength=0.92
     )
-    y = clean_batch[:, -96:, :]
-    iid = inj.inject_shortcut(clean_batch, y=y, is_ood=False)
-    ood = inj.inject_shortcut(clean_batch, y=y, is_ood=True)
+    iid = inj.inject_shortcut(clean_batch, is_ood=False)
+    ood = inj.inject_shortcut(clean_batch, is_ood=True)
 
     b, seq_len, _ = clean_batch.shape
     t = torch.arange(seq_len, dtype=torch.float32).unsqueeze(0).repeat(b, 1)
-    target_signal = torch.mean(y[:, :, inj.target_idx], dim=1, keepdim=True)
-    target_signal = target_signal.unsqueeze(1).repeat(1, seq_len, 1).squeeze(-1)
+    target_signal = clean_batch[:, :, inj.target_idx]
     expected = clean_batch[:, :, 0] + _expected_sine_shortcut(
         inj, target_signal, t, is_ood=True
     )
@@ -107,14 +103,12 @@ def test_sine_hum_ood_triples_frequency_and_shifts_phase(clean_batch):
 
 def test_baseline_drift_ood_inverts_slope(clean_batch):
     inj = SyntheticShortcutInjector("baseline_drift", channel_idx=1, amplitude=1.5)
-    y = clean_batch[:, -96:, :]
-    iid = inj.inject_shortcut(clean_batch, y=y, is_ood=False)
-    ood = inj.inject_shortcut(clean_batch, y=y, is_ood=True)
+    iid = inj.inject_shortcut(clean_batch, is_ood=False)
+    ood = inj.inject_shortcut(clean_batch, is_ood=True)
 
     b, seq_len, _ = clean_batch.shape
     t = torch.arange(seq_len, dtype=torch.float32).unsqueeze(0).repeat(b, 1)
-    target_signal = torch.mean(y[:, :, inj.target_idx], dim=1, keepdim=True)
-    target_signal = target_signal.unsqueeze(1).repeat(1, seq_len, 1).squeeze(-1)
+    target_signal = clean_batch[:, :, inj.target_idx]
     sign = torch.sign(target_signal + 1e-4)
     drift_id = (1.5 / seq_len) * t * sign
     drift_ood = -(1.5 / seq_len) * t * sign
@@ -158,56 +152,31 @@ def test_from_yaml_sine_hum_config():
 
 
 # ---------------------------------------------------------------------------
-# Target-aligned correlation gates (reference-signal Pearson checks)
+# Input-only properties
 # ---------------------------------------------------------------------------
 
-def _target_reference_series(y: torch.Tensor, seq_len: int, target_idx: int = -1) -> torch.Tensor:
-    """Per-sample mean target over horizon, broadcast to length ``seq_len`` (matches injector)."""
-    if y.shape[-1] == 1:
-        ref = torch.mean(y, dim=1, keepdim=True)
-    else:
-        ref = torch.mean(y[:, :, target_idx], dim=1, keepdim=True)
-    return ref.unsqueeze(1).repeat(1, seq_len, 1).squeeze(-1)
+def test_transform_rejects_future_labels(clean_batch):
+    with pytest.raises(TypeError):
+        SyntheticShortcutInjector("sine_hum").inject_shortcut(
+            clean_batch, y=torch.randn(B, L, D)
+        )
 
 
-def test_sine_hum_train_correlation_ge_90pct(clean_batch):
-    """ID shortcut should correlate with the target reference signal used for alignment."""
-    inj = SyntheticShortcutInjector(
-        "sine_hum", channel_idx=0, amplitude=1.5, freq=0.2, correlation_strength=0.92
+def test_ood_artifact_reverses_observable_component(clean_batch):
+    inj = SyntheticShortcutInjector("sine_hum", channel_idx=0, amplitude=0.0)
+    iid = inj.inject_shortcut(clean_batch, is_ood=False)
+    ood = inj.inject_shortcut(clean_batch, is_ood=True)
+    assert torch.allclose(
+        (iid - clean_batch)[:, :, 0], -(ood - clean_batch)[:, :, 0]
     )
-    b, seq_len, _ = clean_batch.shape
-    y = torch.linspace(-2.0, 2.0, b, dtype=torch.float32).view(b, 1, 1).expand(b, seq_len, 7)
-    out = inj.inject_shortcut(clean_batch, y=y, is_ood=False)
-    shortcut = (out - clean_batch)[:, :, 0].reshape(-1).numpy()
-    ref = _target_reference_series(y, seq_len).reshape(-1).numpy()
-    assert correlation_with_target(shortcut, ref) >= 0.90
-
-
-def test_sine_hum_ood_correlation_le_10pct(clean_batch):
-    inj = SyntheticShortcutInjector(
-        "sine_hum", channel_idx=0, amplitude=1.5, freq=0.2, correlation_strength=0.92
-    )
-    b, seq_len, _ = clean_batch.shape
-    y = torch.linspace(-2.0, 2.0, b, dtype=torch.float32).view(b, 1, 1).expand(b, seq_len, 7)
-    out = inj.inject_shortcut(clean_batch, y=y, is_ood=True)
-    shortcut = (out - clean_batch)[:, :, 0].reshape(-1).numpy()
-    ref = _target_reference_series(y, seq_len).reshape(-1).numpy()
-    assert correlation_with_target(shortcut, ref) <= -0.50
 
 
 def test_baseline_drift_ood_correlation_breaks(clean_batch):
     inj = SyntheticShortcutInjector("baseline_drift", channel_idx=1, amplitude=1.5)
     b, seq_len, _ = clean_batch.shape
-    y = torch.sign(torch.linspace(-2.0, 2.0, b, dtype=torch.float32)).view(b, 1, 1).expand(b, seq_len, 7)
-    iid = inj.inject_shortcut(clean_batch, y=y, is_ood=False)
-    ood = inj.inject_shortcut(clean_batch, y=y, is_ood=True)
+    iid = inj.inject_shortcut(clean_batch, is_ood=False)
+    ood = inj.inject_shortcut(clean_batch, is_ood=True)
     s_iid = (iid - clean_batch)[:, :, 1].reshape(-1).numpy()
     s_ood = (ood - clean_batch)[:, :, 1].reshape(-1).numpy()
     assert not np.allclose(s_iid, s_ood)
     assert correlation_with_target(s_iid, s_ood) <= -0.99
-
-
-@pytest.mark.skip(reason="Requires the ERM PatchTST baseline harness (Phase 1 remainder)")
-def test_erm_patchtst_ood_degradation_gt_40pct():
-    """ERM baseline must show > 40% MSE degradation on the OOD test set."""
-

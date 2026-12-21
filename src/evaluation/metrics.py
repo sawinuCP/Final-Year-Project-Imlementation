@@ -10,7 +10,29 @@ Strictly implemented in FP32 precision.
 import numpy as np
 import torch
 
-__all__ = ["EvaluationMetrics"]
+__all__ = ["EvaluationMetrics", "binary_detection_metrics"]
+
+
+def binary_detection_metrics(labels, scores) -> dict[str, float]:
+    """Window-level AUROC and average precision with tied-score handling."""
+    y = np.asarray(labels, dtype=np.int64)
+    s = np.asarray(scores, dtype=np.float64)
+    if y.shape != s.shape or y.ndim != 1 or not np.isfinite(s).all():
+        raise ValueError("labels and finite scores must be one-dimensional and aligned")
+    positives = int(y.sum())
+    negatives = len(y) - positives
+    if positives == 0 or negatives == 0 or not np.isin(y, [0, 1]).all():
+        raise ValueError("both binary classes are required")
+    order = np.argsort(-s, kind="stable")
+    ranked_y, ranked_s = y[order], s[order]
+    group_ends = np.r_[np.flatnonzero(np.diff(ranked_s) != 0), len(y) - 1]
+    tp = np.cumsum(ranked_y)[group_ends].astype(np.float64)
+    fp = (group_ends + 1).astype(np.float64) - tp
+    tpr = np.r_[0.0, tp / positives]
+    fpr = np.r_[0.0, fp / negatives]
+    precision = tp / (tp + fp)
+    return {"auroc": float(np.trapezoid(tpr, fpr)),
+            "auprc": float(np.sum(np.diff(tpr) * precision))}
 
 
 class EvaluationMetrics:

@@ -3,13 +3,15 @@
 import os
 import json
 import time
+from pathlib import Path
 import torch
 import numpy as np
-from torch.utils.data import DataLoader
+import yaml
+from torch.utils.data import DataLoader, Subset
 
 from src.data_engine.dataset_loader import ETTh1Dataset
 from src.data_engine.shortcut_injector import SyntheticShortcutInjector, build_shortcut_injector
-from src.evaluation.metrics import EvaluationMetrics
+from src.evaluation.metrics import EvaluationMetrics, binary_detection_metrics
 
 from src.baselines.erm_patchtst import ERMPatchTST
 from src.baselines.latent_tsf import LatentTSFModel
@@ -25,87 +27,139 @@ __all__ = ["BenchmarkRunner"]
 
 
 class BenchmarkRunner:
-    def __init__(self, config_path: str = "configs/data/etth1.yaml", device: str = None):
+    def __init__(self, config_path: str = "configs/data/etth1.yaml", device: str = None, split: str = "val"):
+        if split not in ("val", "test"):
+            raise ValueError("benchmark split must be val or test")
         self.device = torch.device(device if device else ("cuda" if torch.cuda.is_available() else "cpu"))
         self.metrics = EvaluationMetrics()
+        self.config_path = config_path
+        self.checkpoint_dir = Path(os.environ.get("FYP_CHECKPOINT_DIR", "checkpoints"))
+        self.split = split
 
-    def load_test_loader(self):
-        test_dataset = ETTh1Dataset(root_path="data/raw/ETTh1.csv", flag="test", size=(96, 96), features="M")
-        loader = DataLoader(test_dataset, batch_size=32, shuffle=False)
+    def load_eval_loader(self):
+        with open(self.config_path, encoding="utf-8") as f:
+            cfg = yaml.safe_load(f)["data"]
+        test_dataset = ETTh1Dataset(
+            root_path=cfg["raw_path"], flag=self.split,
+            size=(cfg["seq_len"], cfg["pred_len"]), features=cfg["features"],
+            target=cfg["target_col"], data_url=cfg.get("data_url"),
+            split_ratios=tuple(cfg["split_ratios"]),
+            split_policy=cfg.get("split_policy", "ett_standard"),
+        )
+        if self.split == "val":
+            first_eval_index = len(test_dataset) // 2 + cfg["seq_len"] + cfg["pred_len"]
+            if first_eval_index >= len(test_dataset):
+                raise ValueError("validation split too short for calibration/evaluation separation")
+            eval_dataset = Subset(test_dataset, range(first_eval_index, len(test_dataset)))
+        else:
+            eval_dataset = test_dataset
+        loader = DataLoader(eval_dataset, batch_size=cfg["batch_size"], shuffle=False)
         injector = build_shortcut_injector()
         return loader, injector
 
-    def evaluate_model(self, model_name: str, predict_fn, loader: DataLoader, injector: SyntheticShortcutInjector, is_ood: bool = False, max_batches: int = 15) -> dict:
-        mse_list, mae_list, crps_list, ccr_list, latencies = [], [], [], [], []
-        repair_triggers, total_batches = 0, 0
+    def evaluate_model(self, model_name: str, predict_fn, loader: DataLoader, injector: SyntheticShortcutInjector, is_ood: bool = False, max_batches: int | None = None) -> dict:
+        if max_batches is None and os.environ.get("FYP_MAX_BATCHES"):
+            max_batches = int(os.environ["FYP_MAX_BATCHES"])
+        latencies = []
+        repair_triggers, ood_flags, total_windows = 0, 0, 0
+        monitor_scores = []
+        squared_error_sum, absolute_error_sum, element_count = 0.0, 0.0, 0
 
         for i, (bx, by, _) in enumerate(loader):
-            if i >= max_batches:
+            if max_batches is not None and i >= max_batches:
                 break
             bx, by = bx.to(self.device), by.to(self.device)
-            bx_eval = injector.inject_shortcut(bx, y=by, is_ood=is_ood)
+            bx_eval = injector.inject_shortcut(bx, is_ood=is_ood)
 
+            # Paired stochastic runs use the same dropout seed per batch.
+            torch.manual_seed(1000 + i)
+            if self.device.type == "cuda":
+                torch.cuda.manual_seed_all(1000 + i)
+                torch.cuda.synchronize()
             t0 = time.perf_counter()
-            pred, res_dict = predict_fn(bx_eval)
+            with torch.no_grad():
+                pred, res_dict = predict_fn(bx_eval)
+            if self.device.type == "cuda":
+                torch.cuda.synchronize()
             lat_ms = (time.perf_counter() - t0) * 1000.0
 
             latencies.append(lat_ms)
-            total_batches += 1
+            total_windows += bx.shape[0]
 
-            if res_dict.get("repair_applied", False):
-                repair_triggers += 1
+            flag_mask = res_dict.get("ood_mask")
+            if flag_mask is not None:
+                ood_flags += int(flag_mask.sum().item())
+                if res_dict.get("repair_applied", False):
+                    repair_triggers += int(flag_mask.sum().item())
+            signal = res_dict.get("monitor_signal")
+            if signal in ("mc", "ze", "none"):
+                if signal == "mc":
+                    scores = res_dict["sample_mean_variance"]
+                elif signal == "ze":
+                    scores = res_dict["ze_energy_per_window"]
+                else:
+                    scores = torch.zeros(bx.shape[0], device=self.device)
+                monitor_scores.extend(scores.detach().cpu().tolist())
 
-            mse_list.append(self.metrics.mse(pred, by))
-            mae_list.append(self.metrics.mae(pred, by))
-            ccr_list.append(self.metrics.causal_consistency_rate(pred))
-
-            var_est = res_dict.get("mean_variance", 0.02)
-            std_est = max(1e-4, float(var_est)) ** 0.5
-            noise_samples = torch.randn(20, *pred.shape, device=self.device) * std_est
-            samples = pred.unsqueeze(0) + noise_samples
-            crps_list.append(self.metrics.crps_empirical(samples, by))
+            error = pred.float() - by.float()
+            squared_error_sum += error.square().sum().item()
+            absolute_error_sum += error.abs().sum().item()
+            element_count += error.numel()
 
         return {
             "Model": model_name,
             "Setting": "OOD (Shifted)" if is_ood else "In-Distribution",
-            "MSE": float(np.mean(mse_list)),
-            "MAE": float(np.mean(mae_list)),
-            "CRPS": float(np.mean(crps_list)),
-            "CCR": float(np.mean(ccr_list)),
+            "MSE": float(squared_error_sum / element_count),
+            "MAE": float(absolute_error_sum / element_count),
             "Mean_Latency_ms": float(np.mean(latencies)),
-            "Repair_Trigger_Rate": float(repair_triggers / max(1, total_batches)) * 100.0
+            "Windows": total_windows,
+            "OOD_Flag_Rate": float(ood_flags / max(1, total_windows)) * 100.0,
+            "Repair_Trigger_Rate": float(repair_triggers / max(1, total_windows)) * 100.0,
+            "_monitor_scores": monitor_scores,
         }
 
     def run_full_comparative_benchmark(self, output_file: str = "benchmark_results.json"):
+        required = [
+            self.checkpoint_dir / "stage1_viae.pt",
+            self.checkpoint_dir / "stage2_patchtst.pt",
+            self.checkpoint_dir / "baselines/erm_patchtst.pt",
+            self.checkpoint_dir / "baselines/latent_tsf.pt",
+            self.checkpoint_dir / "baselines/irm_patchtst.pt",
+        ]
+        missing = [str(path) for path in required if not path.exists()]
+        if missing:
+            raise FileNotFoundError("Train v2 models before benchmarking. Missing: " + ", ".join(missing))
+        s1_ckpt = torch.load(required[0], map_location=self.device)
+        if s1_ckpt.get("format_version") != 2 or "intervention_projector" not in s1_ckpt:
+            raise RuntimeError("Stage 1 checkpoint is incompatible with v2. Rerun Stage 1 and Stage 2 training.")
         print("\n" + "=" * 90)
-        print("RUNNING COMPREHENSIVE EMPIRICAL SOTA BENCHMARK ON REAL CHECKPOINTS")
+        print(f"RUNNING ETTh1 {self.split.upper()} COMPARISON ON LOCAL CHECKPOINTS")
         print("=" * 90)
 
-        loader, injector = self.load_test_loader()
+        loader, injector = self.load_eval_loader()
         in_features, seq_len, pred_len = 7, 96, 96
         hidden_dim, d_inv, d_e = 64, 16, 4
 
         # 1. Baseline: ERM
         erm_model = ERMPatchTST(in_features=in_features, seq_len=seq_len, pred_len=pred_len).to(self.device)
-        erm_model.load_state_dict(torch.load("checkpoints/baselines/erm_patchtst.pt", map_location=self.device))
+        erm_model.load_state_dict(torch.load(self.checkpoint_dir / "baselines/erm_patchtst.pt", map_location=self.device))
         erm_model.eval()
         predict_erm = lambda x: (erm_model(x), {"mean_variance": 0.015, "repair_applied": False})
 
         # 2. Baseline: LatentTSF
         latent_tsf = LatentTSFModel(in_features=in_features, seq_len=seq_len, pred_len=pred_len, d_latent=8).to(self.device)
-        latent_tsf.load_state_dict(torch.load("checkpoints/baselines/latent_tsf.pt", map_location=self.device))
+        latent_tsf.load_state_dict(torch.load(self.checkpoint_dir / "baselines/latent_tsf.pt", map_location=self.device))
         latent_tsf.freeze_autoencoder()
         latent_tsf.latent_forecaster.eval()
         predict_latent_tsf = lambda x: (latent_tsf(x), {"mean_variance": 0.020, "repair_applied": False})
 
         # 3. Baseline: IRM-PatchTST
         irm_model = IRMPatchTST(in_features=in_features, seq_len=seq_len, pred_len=pred_len).to(self.device)
-        irm_model.load_state_dict(torch.load("checkpoints/baselines/irm_patchtst.pt", map_location=self.device))
+        irm_model.load_state_dict(torch.load(self.checkpoint_dir / "baselines/irm_patchtst.pt", map_location=self.device))
         irm_model.eval()
         predict_irm = lambda x: (irm_model(x), {"mean_variance": 0.025, "repair_applied": False})
 
         # 4 & 5. Proposed: CausalTSF-Repair
-        s1_ckpt = torch.load("checkpoints/stage1_viae.pt", map_location=self.device)
         viae = ActiveVIAE(in_features=in_features, seq_len=seq_len, d_inv=d_inv, d_e=d_e, hidden_dim=hidden_dim).to(self.device)
         viae.load_state_dict(s1_ckpt["viae_state_dict"])
         viae.pica.u_null.copy_(s1_ckpt["u_null"])
@@ -118,42 +172,77 @@ class BenchmarkRunner:
         hypernet.eval()
 
         forecaster = LatentPatchTST(seq_len=seq_len, pred_len=pred_len, d_inv=d_inv, patch_len=16, stride=8, d_model=64).to(self.device)
-        forecaster.load_state_dict(torch.load("checkpoints/stage2_patchtst.pt", map_location=self.device))
+        forecaster.load_state_dict(torch.load(self.checkpoint_dir / "stage2_patchtst.pt", map_location=self.device))
         forecaster.eval()
 
         tau_base = 0.0001
-        if os.path.exists("checkpoints/calibration_stats.json"):
-            with open("checkpoints/calibration_stats.json", "r") as f:
-                tau_base = json.load(f).get("tau_base", 0.0001)
+        tau_ze = None
+        radar_gamma = 0.0
+        monitor_signal = "none"
+        if (self.checkpoint_dir / "calibration_stats.json").exists():
+            with open(self.checkpoint_dir / "calibration_stats.json", "r") as f:
+                calibration = json.load(f)
+                tau_base = calibration.get("tau_base", 0.0001)
+                tau_ze = calibration.get("tau_ze")
+                radar_gamma = calibration.get("radar_gamma", 0.0)
+                monitor_signal = calibration.get("monitor_signal", "none")
 
-        radar = HutchinsonTopologicalRadar(tau_base=tau_base, gamma=2.0).to(self.device)
+        radar = HutchinsonTopologicalRadar(tau_base=tau_base, gamma=radar_gamma).to(self.device)
         mc_engine = AdaptiveMCDropoutEngine(forecaster, s_base=10, s_max=30)
-        guard = ActiveCausalGuard(viae, forecaster, hypernet, mc_engine, radar).to(self.device)
+        guard = ActiveCausalGuard(
+            viae, forecaster, hypernet, mc_engine, radar,
+            intervention_projector=s1_ckpt["intervention_projector"].to(self.device),
+            tau_ze=tau_ze,
+            monitor_signal=monitor_signal,
+        ).to(self.device)
+        guard_no_repair = ActiveCausalGuard(viae, forecaster, hypernet, mc_engine, radar,
+                                           tau_ze=tau_ze, monitor_signal=monitor_signal).to(self.device)
 
         def predict_causal_no_repair(x):
-            guard.radar.tau_base = 1e9
-            res = guard.forward_stream(x)
+            res = guard_no_repair.forward_stream(x)
             return res["forecast"], res
 
         def predict_causal_full(x):
-            guard.radar.tau_base = tau_base
             res = guard.forward_stream(x)
             return res["forecast"], res
 
         benchmarks = [
             self.evaluate_model("Standard ERM PatchTST", predict_erm, loader, injector, is_ood=False),
             self.evaluate_model("Standard ERM PatchTST", predict_erm, loader, injector, is_ood=True),
-            self.evaluate_model("LatentTSF (Frozen AE)", predict_latent_tsf, loader, injector, is_ood=True),
-            self.evaluate_model("IRM-PatchTST (FOIL/Invar)", predict_irm, loader, injector, is_ood=True),
+            self.evaluate_model("Local frozen-AE baseline", predict_latent_tsf, loader, injector, is_ood=True),
+            self.evaluate_model("IRMv1-PatchTST baseline", predict_irm, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (No Repair)", predict_causal_no_repair, loader, injector, is_ood=True),
-            self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=True)
+            self.evaluate_model("CausalTSF-Repair (No Repair)", predict_causal_no_repair, loader, injector, is_ood=False),
+            self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=True),
+            self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=False),
         ]
 
+        proposed_id = next(b for b in benchmarks if b["Model"] == "CausalTSF-Repair (Proposed)" and b["Setting"] == "In-Distribution")
+        proposed_ood = next(b for b in benchmarks if b["Model"] == "CausalTSF-Repair (Proposed)" and b["Setting"] == "OOD (Shifted)")
+        id_scores = proposed_id["_monitor_scores"]
+        ood_scores = proposed_ood["_monitor_scores"]
+        labels = [0] * len(id_scores) + [1] * len(ood_scores)
+        scores = id_scores + ood_scores
+        monitor_metrics = {
+            "split": self.split,
+            "selected_signal": monitor_signal,
+            "id_windows": len(id_scores),
+            "shifted_windows": len(ood_scores),
+            **binary_detection_metrics(labels, scores),
+            "false_alarm_rate_percent": proposed_id["OOD_Flag_Rate"],
+            "shift_detection_rate_percent": proposed_ood["OOD_Flag_Rate"],
+            "note": "Paired synthetic ID/shifted windows. Validation is exploratory; it is not causal ground truth.",
+        }
+        monitor_file = Path(output_file).with_name(Path(output_file).stem.replace("_results", "_monitor_metrics") + ".json")
+        monitor_file.write_text(json.dumps(monitor_metrics, indent=2), encoding="utf-8")
+        for row in benchmarks:
+            row.pop("_monitor_scores")
+
         print("\n" + "=" * 90)
-        print(f"{'Framework / Baseline':<32} | {'Setting':<16} | {'MSE':<7} | {'MAE':<7} | {'CRPS':<7} | {'CCR (%)':<7} | {'Latency':<7}")
+        print(f"{'Framework / Baseline':<32} | {'Setting':<16} | {'MSE':<7} | {'MAE':<7} | {'Latency':<7} | {'OOD flag %':<10}")
         print("-" * 90)
         for b in benchmarks:
-            print(f"{b['Model']:<32} | {b['Setting']:<16} | {b['MSE']:<7.4f} | {b['MAE']:<7.4f} | {b['CRPS']:<7.4f} | {b['CCR']:<7.1f} | {b['Mean_Latency_ms']:<5.2f}ms")
+            print(f"{b['Model']:<32} | {b['Setting']:<16} | {b['MSE']:<7.4f} | {b['MAE']:<7.4f} | {b['Mean_Latency_ms']:<5.2f}ms | {b['OOD_Flag_Rate']:<10.1f}")
         print("=" * 90)
 
         with open(output_file, "w") as f:

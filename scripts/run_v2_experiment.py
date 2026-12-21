@@ -1,0 +1,178 @@
+"""One-command v2 research run for local Python or Google Colab.
+
+Examples:
+  python scripts/run_v2_experiment.py --phase verify
+  python scripts/run_v2_experiment.py --phase all --seed 42
+  python scripts/run_v2_experiment.py --phase all --quick  # integration smoke only
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from _project_root import setup
+
+ROOT = setup()
+
+
+def sha256_file(path: Path) -> str | None:
+    if not path.exists():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run(command: list[str], env: dict[str, str], log_path: Path | None = None) -> None:
+    print("\n$", " ".join(command), flush=True)
+    if log_path is None:
+        subprocess.run(command, cwd=ROOT, env=env, check=True)
+        return
+    with log_path.open("w", encoding="utf-8") as log:
+        process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True, bufsize=1)
+        assert process.stdout is not None
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            log.write(line)
+        if process.wait() != 0:
+            raise subprocess.CalledProcessError(process.returncode, command)
+
+
+def diagnose_shortcut(run_dir: Path) -> dict:
+    """Measure, rather than assume, the observed-history cue's usefulness."""
+    import numpy as np
+    import yaml
+    from src.data_engine.dataset_loader import ETTh1Dataset
+    from src.data_engine.shortcut_injector import build_shortcut_injector
+
+    with (ROOT / "configs/data/etth1.yaml").open(encoding="utf-8") as stream:
+        cfg = yaml.safe_load(stream)["data"]
+    injector = build_shortcut_injector()
+    findings = {}
+    for flag in ("train", "val"):
+        dataset = ETTh1Dataset(
+            root_path=cfg["raw_path"], flag=flag,
+            size=(cfg["seq_len"], cfg["pred_len"]), features=cfg["features"],
+            target=cfg["target_col"], data_url=cfg.get("data_url"),
+            split_policy=cfg.get("split_policy", "ett_standard"),
+        )
+        cue_id, cue_ood, future = [], [], []
+        for index in range(0, len(dataset), 16):
+            x, y, _ = dataset[index]
+            x = x.unsqueeze(0)
+            cue_id.append((injector.inject_shortcut(x) - x)[0, :, injector.channel_idx].mean().item())
+            cue_ood.append((injector.inject_shortcut(x, is_ood=True) - x)[0, :, injector.channel_idx].mean().item())
+            future.append(y[:, -1].mean().item())
+        findings[flag] = {
+            "sampled_windows": len(future),
+            "id_cue_future_ot_correlation": float(np.corrcoef(cue_id, future)[0, 1]),
+            "ood_cue_future_ot_correlation": float(np.corrcoef(cue_ood, future)[0, 1]),
+        }
+    (run_dir / "shortcut_diagnostic.json").write_text(json.dumps(findings, indent=2), encoding="utf-8")
+    print("Observed-history cue diagnostic:", json.dumps(findings, indent=2), flush=True)
+    if abs(findings["train"]["id_cue_future_ot_correlation"]) < 0.5:
+        raise RuntimeError("Training cue is not predictive enough for this controlled stress test")
+    return findings
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Reproducible v2 experiment entry point")
+    parser.add_argument("--phase", choices=("verify", "diagnose", "train", "routes", "benchmark", "final-test", "all"), default="all")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--quick", action="store_true", help="One-epoch integration run; not research evidence")
+    parser.add_argument("--run-dir", type=Path, default=None)
+    args = parser.parse_args()
+
+    run_dir = (args.run_dir or ROOT / "runs" / f"v2_seed_{args.seed}").resolve()
+    if args.phase != "verify":
+        run_dir.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["FYP_SEED"] = str(args.seed)
+    env["FYP_CHECKPOINT_DIR"] = str(run_dir / "checkpoints")
+    if args.quick:
+        env.update(FYP_STAGE1_EPOCHS="1", FYP_STAGE2_EPOCHS="1",
+                   FYP_BASELINE_EPOCHS="1", FYP_BASELINE_AE_EPOCHS="1",
+                   FYP_MAX_BATCHES="2")
+
+    import torch
+
+    manifest = {
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "seed": args.seed,
+        "quick_smoke_only": args.quick,
+        "phase": args.phase,
+        "python": platform.python_version(),
+        "torch": torch.__version__,
+        "cuda_available": torch.cuda.is_available(),
+        "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+        "config_sha256": sha256_file(ROOT / "configs/data/etth1.yaml"),
+        "shortcut_sha256": sha256_file(ROOT / "configs/shortcuts/sine_hum.yaml"),
+        "data_sha256": sha256_file(ROOT / "data/raw/ETTh1.csv"),
+    }
+    try:
+        manifest["git_commit"] = subprocess.check_output(
+            ["git", "-c", f"safe.directory={ROOT}", "rev-parse", "HEAD"],
+            cwd=ROOT, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        manifest["git_commit"] = None
+
+    if args.phase in ("verify", "all"):
+        run([sys.executable, "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider"], env,
+            None if args.phase == "verify" else run_dir / "verify.log")
+    if args.phase in ("diagnose", "train", "all"):
+        diagnose_shortcut(run_dir)
+    if args.phase in ("train", "all"):
+        for script in ("train_stage1.py", "train_stage2.py", "train_baselines.py"):
+            run([sys.executable, f"scripts/{script}"], env, run_dir / f"{script}.log")
+    if args.phase in ("routes", "all"):
+        run([sys.executable, "scripts/evaluate_latent_routes.py",
+             "--checkpoint-dir", env["FYP_CHECKPOINT_DIR"],
+             "--output", str(run_dir / "latent_route_probe.json")],
+            env, run_dir / "latent_route_probe.log")
+        run([sys.executable, "scripts/compare_forecast_routes.py",
+             "--checkpoint-dir", env["FYP_CHECKPOINT_DIR"],
+             "--output", str(run_dir / "forecast_route_comparison.json")],
+            env, run_dir / "forecast_route_comparison.log")
+    if args.phase in ("benchmark", "final-test", "all"):
+        from src.evaluation.benchmark_runner import BenchmarkRunner
+
+        os.environ["FYP_CHECKPOINT_DIR"] = env["FYP_CHECKPOINT_DIR"]
+        if args.quick:
+            os.environ["FYP_MAX_BATCHES"] = env["FYP_MAX_BATCHES"]
+        split = "test" if args.phase == "final-test" else "val"
+        runner = BenchmarkRunner(split=split)
+        results = runner.run_full_comparative_benchmark(output_file=str(run_dir / f"{split}_results.json"))
+        proposed = next(row for row in results if row["Model"] == "CausalTSF-Repair (Proposed)" and row["Setting"] == "OOD (Shifted)")
+        no_repair = next(row for row in results if row["Model"] == "CausalTSF-Repair (No Repair)" and row["Setting"] == "OOD (Shifted)")
+        proposed_id = next(row for row in results if row["Model"] == "CausalTSF-Repair (Proposed)" and row["Setting"] == "In-Distribution")
+        summary = {
+            "smoke_only": args.quick,
+            "ood_mse_change_vs_no_repair_percent": 100 * (no_repair["MSE"] - proposed["MSE"]) / no_repair["MSE"],
+            "ood_flag_rate_percent": proposed["OOD_Flag_Rate"],
+            "id_false_alarm_rate_percent": proposed_id["OOD_Flag_Rate"],
+            "ood_repair_rate_percent": proposed["Repair_Trigger_Rate"],
+            "split": split,
+            "monitor_metrics_file": f"{split}_monitor_metrics.json",
+            "note": "These rates are per window. A quick run is a wiring check, not a detection study.",
+        }
+        (run_dir / f"{split}_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    if args.phase != "verify":
+        manifest["data_sha256"] = sha256_file(ROOT / "data/raw/ETTh1.csv")
+        (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        print(f"Run artifacts: {run_dir}")
+
+
+if __name__ == "__main__":
+    main()

@@ -24,8 +24,9 @@ class AdaptiveMCDropoutEngine:
         pred_len, d_inv = preds_flat.shape[1], preds_flat.shape[2]
         return preds_flat.view(num_passes, batch_size, pred_len, d_inv)
 
-    def evaluate_uncertainty(self, z_inv: torch.Tensor, tau_mc: float):
+    def evaluate_uncertainty(self, z_inv: torch.Tensor, tau_mc: float, force_escalate: bool | torch.Tensor = False):
         b = z_inv.shape[0]
+        forced = torch.as_tensor(force_escalate, device=z_inv.device, dtype=torch.bool).expand(b)
         h_cached = self.cache.get_cached_features(z_inv)
 
         # Gate 1: Fast baseline (S_base = 10 passes)
@@ -34,15 +35,19 @@ class AdaptiveMCDropoutEngine:
 
         # Stable sequence-mean epistemic variance across passes
         var_prelim = torch.var(preds_gate1, dim=0) # [B, pred_len, d_inv]
-        mean_prelim_var = torch.mean(var_prelim).item()
+        sample_prelim_var = var_prelim.mean(dim=(1, 2))
+        mean_prelim_var = sample_prelim_var.mean().item()
 
-        if mean_prelim_var < tau_mc:
+        preliminary_alarm = (sample_prelim_var >= tau_mc) | forced
+        if not preliminary_alarm.any().item():
             # Normal in-distribution exit
             return {
                 "mean": torch.mean(preds_gate1, dim=0),
                 "variance": var_prelim,
                 "passes_used": self.s_base,
                 "is_ood": False,
+                "ood_mask": preliminary_alarm,
+                "sample_mean_var": sample_prelim_var,
                 "mean_var": mean_prelim_var,
                 "h_cached": h_cached
             }
@@ -72,11 +77,16 @@ class AdaptiveMCDropoutEngine:
             prev_var = cur_var
 
         final_stacked = torch.stack(all_preds, dim=0)
+        final_variance = torch.var(final_stacked, dim=0)
+        sample_final_var = final_variance.mean(dim=(1, 2))
+        final_mask = (sample_final_var >= tau_mc) | forced
         return {
             "mean": torch.mean(final_stacked, dim=0),
-            "variance": torch.var(final_stacked, dim=0),
+            "variance": final_variance,
             "passes_used": len(all_preds),
-            "is_ood": True,
-            "mean_var": torch.mean(torch.var(final_stacked, dim=0)).item(),
+            "is_ood": bool(final_mask.any().item()),
+            "ood_mask": final_mask,
+            "sample_mean_var": sample_final_var,
+            "mean_var": sample_final_var.mean().item(),
             "h_cached": h_cached
         }

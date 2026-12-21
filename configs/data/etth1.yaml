@@ -11,7 +11,8 @@ data:
   seq_len: 96                   # Historical lookback window (L)
   pred_len: 96                  # Future forecast horizon (H)
   features: "M"                 # Multivariate forecasting (all channels used)
-  split_ratios: [0.6, 0.2, 0.2] # Train / Validation / Test split
+  split_policy: "ett_standard"  # Fixed 8640 / 2880 / 2880 rows
+  split_ratios: [0.6, 0.2, 0.2] # Used only with split_policy: ratio
   batch_size: 32
   num_workers: 2
 

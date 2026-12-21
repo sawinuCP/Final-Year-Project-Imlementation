@@ -1,19 +1,27 @@
 # CausalTSF-Repair (Active-UI-TSF)
 
-An automated, **self-healing** time-series forecasting framework that resolves
-**Latent Chaos** and **Shortcut Learning** (the *Clever Hans* effect) in deep
-forecasting models — with **0% manual labels** and **sub-2 ms runtime repair**.
+> **V2 research status:** This branch contains a controlled ETTh1 experiment
+> pipeline, not a validated self-healing forecasting result. Start with the
+> [V2 implementation log](docs/V2_IMPLEMENTATION_LOG.md) and
+> [research audit](reports/FYP_RESEARCH_AND_IMPLEMENTATION_AUDIT.md). Run
+> `python scripts/run_v2_experiment.py --phase all --quick` for an integration
+> check or use [the one-cell Colab notebook](notebooks/Run_CausalTSF_v2_Colab.ipynb)
+> after pushing this branch. Quick-run metrics are not research evidence.
 
-> Implementation follows
-> `CausalTSF-Repair_ Engineering Implementation Plan & Technical Blueprint.md`.
+A research prototype for testing whether active latent representations,
+uncertainty monitoring and a training-derived latent intervention improve
+forecasting under a controlled shortcut shift. The accuracy, detection and
+latency hypotheses are not yet established.
 
-## Why this is novel
+> The original blueprint records the initial design. The
+> [v2 implementation log](docs/V2_IMPLEMENTATION_LOG.md) describes current
+> behavior where it differs from that blueprint.
 
-Existing latent forecasting frameworks (e.g. LatentTSF) **freeze** their
-pre-trained autoencoders — permanently locking training shortcuts into the
-latent state space. CausalTSF-Repair instead runs an **active, unfrozen**
-latent constructor and closes the loop with a **real-time causal repair**
-mechanism:
+## Research hypothesis
+
+LatentTSF uses a frozen pretrained autoencoder. This project tests whether an
+actively trained latent constructor, a shift monitor and a targeted latent
+intervention improve a controlled OOD forecasting task:
 
 1. **Stage 1 — Active Invariant Manifold Construction (Hyper-CRIB)**
    Unfrozen **Variational Invariant Autoencoder (VIAE)** factorizing
@@ -23,19 +31,20 @@ mechanism:
    prior** (anti-Latent-Chaos), **PICA** null-space initialization, and a
    **Hypernetwork** `h_psi(beta)` that learns the whole Rate-Distortion curve
    in a single run.
-2. **Stage 2 — Latent Probabilistic Forecasting & Adaptive Gating**
+2. **Stage 2 — Latent Forecasting & Experimental Gating**
    Channel-independent **PatchTST** over `Z_inv` only, with **Last-Layer
    Activation Caching**, an **Adaptive Dual-Gate MC-Dropout** engine
-   (Gate 1: `S_base=10` sub-1 ms preliminary check → Gate 2: up to `S_max=130`
-   passes with variance-convergence early exit), and a **Hutchinson Trace
-   Topological Radar** setting the dynamic threshold
-   `tau_MC(t) = tau0 / (1 + gamma * D_Hutchinson(t))`.
-3. **Stage 3 — Real-Time Latent Causal Repair**
-   On uncertainty spikes the **Active Causal Guard** computes a closed-form
-   orthogonal null-space projection `P_inv = I - U_e U_e^T` and patches the
-   linear decision weights `W_repaired = W @ P_inv` in **< 2 ms**, scaling
-   shortcut weights to zero (`W_repaired @ Z_e = 0`) with zero catastrophic
-   forgetting (dynamic tensor op — master weights untouched).
+   (Gate 1: `S_base=10` passes → Gate 2: up to `S_max=30` passes). Calibration
+   compares MC variance with environmental-latent energy and selects a
+   per-window signal, or disables alarms if neither separates the synthetic
+   shift. Thresholds use ID validation inputs. A Hutchinson trace experiment is present, but its
+   effect on the gate is disabled by default pending validation.
+3. **Stage 3 — Controlled Latent Intervention**
+   Training-only clean/corrupted input pairs estimate a shortcut-sensitive
+   direction in `Z_inv`. The guard uses the orthogonal projector
+   `P = I - U U^T` on the predicted latent state when the monitor alarms.
+   It does **not** edit decision weights. Its forecasting benefit and latency
+   remain to be evaluated.
 
 Key engineering mandates: **full FP32** everywhere, **PatchTST** backbone
 (DLinear/TCN toggles), **ETTh1** pilot dataset, **Streamlit** dashboard.
@@ -98,22 +107,20 @@ pytest tests/ -v
 
 | Phase | Component | Verification | Threshold |
 | ----- | --------- | ------------ | --------- |
-| 1 | Shortcut engine | `tests/test_shortcut_injector.py` | corr >= 90% train, <= 10% OOD; ERM OOD MSE degradation > 40% |
+| 1 | Shortcut engine | `tests/test_shortcut_injector.py` | Input-only cue construction and measured train/shift correlation; forecast degradation is an empirical question |
 | 2 | PICA + VIAE | `tests/test_pica_and_viae.py` | Var(Z_inv) > 0.1; smooth t-SNE |
 | 2 | Hypernetwork | `tests/test_hypernetwork.py` | valid weights in < 1.0 ms for any beta |
-| 3 | Latent PatchTST + gating | `tests/test_mc_dropout_gating.py` | Gate 1 < 1.0 ms; sigma^2 spike > 300% on OOD |
-| 4 | Null-space patcher | `tests/test_nullspace_repair.py` | ||W_repaired @ Z_e|| = 0.0; repair < 2.0 ms; 0% forgetting |
-| 5 | Benchmarks | `run_pipeline.py --mode benchmark` | 15–20% MSE improvement over FOIL/LatentTSF; CCR >= 98.5% |
-| 5 | Dashboard | `streamlit run dashboard/app.py` | < 50 ms refresh cycles |
+| 3 | Latent PatchTST + gating | `tests/test_mc_dropout_gating.py` | Shape and gate smoke checks; OOD discrimination pending |
+| 4 | Null-space patcher | `tests/test_nullspace_repair.py` | Algebraic projector properties; forecast benefit pending |
+| 5 | Benchmarks | `scripts/run_v2_experiment.py --phase all` | Exploratory local comparisons; faithful literature baselines pending |
+| 5 | Dashboard | `streamlit run dashboard/app.py` | Synthetic component demo only |
 
-Current status: **Phases 1–5 fully implemented** — data pipeline +
-shortcut injection (Phase 1), the Hyper-CRIB stack (Phase 2), the latent
-forecasting stack (Phase 3), the causal repair stack (Phase 4), and the
-evaluation layer (multi-metric engine, ablation/benchmark harness with JSON
-export, Streamlit diagnostic dashboard, Phase 5) are all functional and
-unit-tested. Remaining work for paper-grade results: real training loops
-(Stage-1 VIAE + Stage-2 forecaster on ETTh1), a trained ERM baseline to
-replace the simulated comparison variant, and GPU (T4) latency validation.
+Current status: **component prototype and exploratory experiment runner**.
+Stage 1, Stage 2, and local baseline training can run, but the full research
+claims remain unverified. The v2 intervention projects predicted latent states
+using a direction fitted on paired clean/corrupted training inputs; it does not
+edit decision weights. The dashboard is a synthetic component demo. See the
+v2 log for completed checks, observed failures, and remaining experiments.
 
 ## Reference literature
 

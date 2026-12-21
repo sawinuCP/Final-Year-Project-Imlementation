@@ -1,17 +1,19 @@
 """Stage 2: Training Latent Forecaster on Purified Invariant Manifold."""
 
-from _project_root import setup
+from _project_root import setup, limit_batches, batch_count
 
 setup()
 
 import json
 import os
+from pathlib import Path
 
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
-from torch.utils.data import DataLoader
+from src.evaluation.metrics import binary_detection_metrics
+from torch.utils.data import DataLoader, Subset
 
 from src.data_engine.dataset_loader import ETTh1Dataset
 from src.data_engine.shortcut_injector import build_shortcut_injector
@@ -27,7 +29,11 @@ def train_stage2():
     print("=" * 80)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    ckpt = torch.load("checkpoints/stage1_viae.pt", map_location=device)
+    checkpoint_dir = Path(os.environ.get("FYP_CHECKPOINT_DIR", "checkpoints"))
+    torch.manual_seed(int(os.environ.get("FYP_SEED", "42")))
+    ckpt = torch.load(checkpoint_dir / "stage1_viae.pt", map_location=device)
+    if ckpt.get("format_version") != 2:
+        raise RuntimeError("Stage 1 checkpoint is not v2; retrain Stage 1 first")
     hidden_dim, d_inv, d_e = 64, 16, 4
 
     viae = ActiveVIAE(in_features=7, seq_len=96, d_inv=d_inv, d_e=d_e, hidden_dim=hidden_dim).to(device)
@@ -43,23 +49,26 @@ def train_stage2():
     train_dataset = ETTh1Dataset(root_path="data/raw/ETTh1.csv", flag='train', size=(96, 96), features="M")
     train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True, drop_last=True)
     val_dataset = ETTh1Dataset(root_path="data/raw/ETTh1.csv", flag='val', size=(96, 96), features="M")
-    val_loader = DataLoader(val_dataset, batch_size=32, shuffle=False)
+    # Chronological calibration half; the later validation half is reserved
+    # for development evaluation, with a full window+horizon gap.
+    calibration_count = len(val_dataset) // 2
+    val_loader = DataLoader(Subset(val_dataset, range(calibration_count)), batch_size=32, shuffle=False)
 
     injector = build_shortcut_injector()
     forecaster = LatentPatchTST(seq_len=96, pred_len=96, d_inv=d_inv, patch_len=16, stride=8, d_model=64, dropout=0.15).to(device)
     optimizer = optim.Adam(forecaster.parameters(), lr=5e-4, weight_decay=1e-5)
     criterion = nn.MSELoss()
 
-    epochs = 15
+    epochs = int(os.environ.get("FYP_STAGE2_EPOCHS", "15"))
     mod_normal = hypernet(torch.tensor([[1.0]], device=device))
 
     for epoch in range(1, epochs + 1):
         forecaster.train()
         epoch_loss = 0.0
 
-        for bx, by, _ in train_loader:
+        for bx, by, _ in limit_batches(train_loader):
             bx, by = bx.to(device), by.to(device)
-            bx_p = injector.inject_shortcut(bx, y=by, is_ood=False)
+            bx_p = injector.inject_shortcut(bx, is_ood=False)
 
             with torch.no_grad():
                 z_x, _, _, _, _, _ = viae.encode(bx_p, mod_normal, deterministic=True)
@@ -73,28 +82,44 @@ def train_stage2():
             optimizer.step()
             epoch_loss += loss.item()
 
-        print(f"Epoch [{epoch:02d}/{epochs:02d}] - Latent Forecaster MSE: {epoch_loss / len(train_loader):.4f}")
+        print(f"Epoch [{epoch:02d}/{epochs:02d}] - Latent Forecaster MSE: {epoch_loss / batch_count(train_loader):.4f}")
 
-    torch.save(forecaster.state_dict(), "checkpoints/stage2_patchtst.pt")
+    torch.save(forecaster.state_dict(), checkpoint_dir / "stage2_patchtst.pt")
     print("\nSaved Stage 2 checkpoint.")
 
     # Calibration on clean validation mean variance
-    print("\nCalibrating tau_base on clean validation set (80th percentile mean variance)...")
+    print("\nCalibrating fixed gates on ID-artifact validation inputs (95th percentile)...")
     forecaster.eval()
     mc_engine = AdaptiveMCDropoutEngine(forecaster, s_base=10, s_max=30)
-    val_variances = []
+    val_variances = {"id": [], "ood": []}
+    val_ze_energies = {"id": [], "ood": []}
 
-    for bx, _, _ in val_loader:
-        bx = bx.to(device)
-        with torch.no_grad():
-            z_val, _, _, _, _, _ = viae.encode(bx, mod_normal, deterministic=True)
-        res = mc_engine.evaluate_uncertainty(z_val, tau_mc=1e9)
-        val_variances.append(res["mean_var"])
+    for batch_index, (bx, _, _) in enumerate(limit_batches(val_loader)):
+        for setting, shifted in (("id", False), ("ood", True)):
+            bx_eval = injector.inject_shortcut(bx.to(device), is_ood=shifted)
+            with torch.no_grad():
+                z_val, _, _, z_e_val, _, _ = viae.encode(bx_eval, mod_normal, deterministic=True)
+            # Paired settings use the same dropout seed.
+            torch.manual_seed(1000 + batch_index)
+            res = mc_engine.evaluate_uncertainty(z_val, tau_mc=1e9)
+            val_variances[setting].extend(res["sample_mean_var"].cpu().tolist())
+            val_ze_energies[setting].extend(z_e_val.square().mean(dim=(1, 2)).cpu().tolist())
 
-    tau_base = float(np.percentile(val_variances, 80))
+    tau_base = float(np.percentile(val_variances["id"], 95))
+    tau_ze = float(np.percentile(val_ze_energies["id"], 95))
+    labels = np.r_[np.zeros(len(val_variances["id"])), np.ones(len(val_variances["ood"]))]
+    auc_mc = binary_detection_metrics(labels, val_variances["id"] + val_variances["ood"])["auroc"]
+    auc_ze = binary_detection_metrics(labels, val_ze_energies["id"] + val_ze_energies["ood"])["auroc"]
+    best_signal = "mc" if auc_mc >= auc_ze else "ze"
+    monitor_signal = best_signal if max(auc_mc, auc_ze) >= 0.55 else "none"
     print(f"Calibrated tau_base: {tau_base:.8f}")
-    with open("checkpoints/calibration_stats.json", "w") as f:
-        json.dump({"tau_base": tau_base}, f, indent=4)
+    print(f"Calibrated tau_ze: {tau_ze:.8f}")
+    print(f"Calibration AUROC: MC={auc_mc:.3f}, Z_e={auc_ze:.3f}; selected={monitor_signal}")
+    with open(checkpoint_dir / "calibration_stats.json", "w") as f:
+        json.dump({"tau_base": tau_base, "tau_ze": tau_ze, "quantile": 0.95,
+                   "radar_gamma": 0.0, "monitor_signal": monitor_signal,
+                   "calibration_auc_mc": auc_mc, "calibration_auc_ze": auc_ze,
+                   "calibration_windows_per_setting": len(val_variances["id"])}, f, indent=4)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Phase 1 verification: dataset ingestion, windowing, scaler protocol.
 
 Covers:
-    * ETTh1 automated download + chronological 0.6/0.2/0.2 protocol
+    * ETTh1 automated download + fixed 12/4/4 month protocol
     * window shapes (L=96 -> H=96) and contiguity semantics
     * scaler fitted on the TRAIN split only (val/test must NOT be zero-mean)
     * zero-variance channel guard
@@ -41,6 +41,7 @@ def test_split_shapes_and_dtypes(train_dataset):
     assert ds.data_x.dtype == np.float32
     assert ds.data_y.dtype == np.float32
     assert len(ds) > 0
+    assert len(ds.data_x) == 8640
 
 
 def test_window_semantics_and_contiguity(train_dataset):

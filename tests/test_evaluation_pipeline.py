@@ -12,7 +12,6 @@ import pytest
 import torch
 
 from src.evaluation.metrics import EvaluationMetrics
-from src.evaluation.benchmark_runner import BenchmarkRunner
 
 
 def test_phase5_pipeline():
@@ -48,40 +47,9 @@ def test_phase5_pipeline():
     assert 0.0 <= val_ccr <= 100.0, "CCR must be bounded in [0, 100]%."
     print("Metrics calculations verified.")
 
-    # 2. Test Benchmark Runner Harness (requires trained checkpoints)
-    print("\n[Test 2] Testing Automated Benchmark Suite Execution...")
-    required_ckpts = [
-        "checkpoints/stage1_viae.pt",
-        "checkpoints/stage2_patchtst.pt",
-        "checkpoints/baselines/erm_patchtst.pt",
-        "checkpoints/baselines/latent_tsf.pt",
-        "checkpoints/baselines/irm_patchtst.pt",
-    ]
-    missing = [p for p in required_ckpts if not os.path.exists(p)]
-    if missing:
-        pytest.skip(
-            "Benchmark smoke skipped (missing checkpoints). Run scripts/train_stage1.py, "
-            "scripts/train_stage2.py, and scripts/train_baselines.py. Missing: "
-            + ", ".join(missing)
-        )
-
-    runner = BenchmarkRunner(device="cpu")
-    try:
-        results = runner.run_full_comparative_benchmark(output_file="tests_ablation_output.json")
-    except RuntimeError as exc:
-        pytest.skip(
-            "Benchmark smoke skipped (checkpoint architecture mismatch — re-run training "
-            f"scripts after model changes): {exc}"
-        )
-    assert isinstance(results, list) and len(results) >= 5
-    models = {row["Model"] for row in results}
-    assert "CausalTSF-Repair (Proposed)" in models
-
-    if os.path.exists("tests_ablation_output.json"):
-        os.remove("tests_ablation_output.json")
-    print("Benchmark runner harness verified.")
-
-    # 3. Test Streamlit Dashboard File Presence
+    # Full benchmark is an explicit experiment stage with trained checkpoints.
+    # It is not a unit test and must never silently skip on incompatible models.
+    # 2. Test Streamlit Dashboard File Presence
     print("\n[Test 3] Verifying Streamlit Dashboard Structure...")
     dashboard_path = "dashboard/app.py"
     assert os.path.exists(dashboard_path), f"Missing dashboard script at {dashboard_path}"

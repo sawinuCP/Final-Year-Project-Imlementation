@@ -1,4 +1,8 @@
-"""Synthetic shortcut injection for ID/OOD stress tests (Phase 1)."""
+"""Input-only sensor-artifact injection for controlled ID/OOD stress tests.
+
+The transform never sees future labels. Whether this artifact is a useful
+forecasting shortcut must be measured on the chosen dataset, not assumed.
+"""
 
 from __future__ import annotations
 
@@ -54,9 +58,8 @@ def build_shortcut_injector(
 
 class SyntheticShortcutInjector:
     """
-    Target-aligned shortcut injector.
-    Default channel_idx=-1 (OT / last channel) so channel-independent models
-    (e.g. PatchTST) still see the spurious cue on the forecast target.
+    Observable-history artifact injector. ``target_idx`` selects a channel
+    already present in the input window; it is not a future target.
     """
 
     def __init__(
@@ -84,7 +87,7 @@ class SyntheticShortcutInjector:
             if ood_freq_multiplier is not None
             else _DEFAULTS["ood_freq_multiplier"]
         )
-        # Index into ``y`` when building the target reference (OT = last column).
+        # Index into the observed x window (OT = last column in ETTh1).
         self.target_idx = -1
 
     @classmethod
@@ -142,19 +145,14 @@ class SyntheticShortcutInjector:
     def inject_shortcut(
         self,
         x: torch.Tensor,
-        y: torch.Tensor | None = None,
         is_ood: bool = False,
     ) -> torch.Tensor:
+        if x.ndim != 3 or not torch.is_floating_point(x):
+            raise ValueError("x must be a floating-point [batch, time, channels] tensor")
         x_mod = x.clone()
         b, seq_len, _d = x_mod.shape
         device = x.device
-
-        if y is not None:
-            target_signal = (
-                torch.mean(y[:, :, -1:], dim=1, keepdim=True).repeat(1, seq_len, 1).squeeze(-1)
-            )
-        else:
-            target_signal = x_mod[:, :, -1]
+        target_signal = x[:, :, self.target_idx]
 
         t = torch.arange(seq_len, dtype=torch.float32, device=device).unsqueeze(0).repeat(b, 1)
 

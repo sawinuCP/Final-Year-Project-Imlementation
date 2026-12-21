@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import time
-
 import torch
+import pytest
 
 from src.stage1_state_constructor.hypernetwork import HypernetworkController
 from src.stage1_state_constructor.viae_module import ActiveVIAE
@@ -17,12 +16,17 @@ from src.stage3_causal_guard.nullspace_patcher import NullSpacePatcher
 
 def test_latent_projection_shape_and_idempotence():
     patcher = NullSpacePatcher()
-    z_e = torch.randn(4, 96, 4, dtype=torch.float32)
-    d_inv = 16
-    p_inv = patcher.compute_latent_projection(z_e, d_inv=d_inv)
-    assert p_inv.shape == (d_inv, d_inv)
-    assert torch.isfinite(p_inv).all()
-    assert p_inv.shape[0] == p_inv.shape[1] == d_inv
+    torch.manual_seed(7)
+    z_clean = torch.randn(8, 12, 4)
+    direction = torch.tensor([1.0, -2.0, 0.5, 0.0])
+    z_corrupted = z_clean + direction
+    p_inv = patcher.fit_from_interventions(z_clean, z_corrupted)
+    assert p_inv.shape == (4, 4)
+    assert torch.allclose(p_inv @ p_inv, p_inv, atol=1e-5)
+    assert torch.allclose(p_inv, p_inv.T, atol=1e-5)
+    assert torch.linalg.vector_norm(p_inv @ direction) < 1e-5
+    assert torch.allclose(p_inv @ torch.tensor([0.0, 0.0, 0.0, 1.0]),
+                          torch.tensor([0.0, 0.0, 0.0, 1.0]), atol=1e-5)
 
 
 def test_project_latent_trajectory():
@@ -34,17 +38,12 @@ def test_project_latent_trajectory():
     assert z_rep.shape == z_pred.shape
 
 
-def test_nullspace_repair_latency_smoke():
+def test_rejects_unmeasured_or_nonorthogonal_projector():
     patcher = NullSpacePatcher()
-    z_e = torch.randn(8, 96, 4, dtype=torch.float32)
-    z_pred = torch.randn(8, 96, 16, dtype=torch.float32)
-    latencies = []
-    for _ in range(20):
-        t0 = time.perf_counter()
-        p_inv = patcher.compute_latent_projection(z_e, d_inv=16)
-        patcher.project_latent_trajectory(z_pred, p_inv)
-        latencies.append((time.perf_counter() - t0) * 1000.0)
-    assert sum(latencies) / len(latencies) < 150.0
+    with pytest.raises(ValueError, match="no measurable"):
+        patcher.fit_from_interventions(torch.zeros(2, 3, 4), torch.zeros(2, 3, 4))
+    with pytest.raises(ValueError, match="idempotent"):
+        patcher.validate_projection(torch.diag(torch.tensor([0.5, 1.0])))
 
 
 def test_stage3_guard_pipeline():
@@ -74,6 +73,7 @@ def test_stage3_guard_pipeline():
         hypernet=hypernet,
         mc_engine=mc_engine,
         radar=radar,
+        intervention_projector=torch.diag(torch.tensor([0.0] + [1.0] * (d_inv - 1), device=device)),
     ).to(device)
 
     x_clean = torch.randn(batch_size, seq_len, in_features, device=device, dtype=torch.float32)
@@ -88,3 +88,28 @@ def test_stage3_guard_pipeline():
     res_repaired = guard.forward_stream(x_clean)
     assert res_repaired["repair_applied"]
     assert res_repaired["forecast"].shape == (batch_size, pred_len, in_features)
+
+
+def test_guard_repairs_only_flagged_window():
+    torch.manual_seed(4)
+    d_inv, hidden_dim = 4, 16
+    viae = ActiveVIAE(in_features=7, seq_len=12, d_inv=d_inv, d_e=2, hidden_dim=hidden_dim).eval()
+    hypernet = HypernetworkController(modulation_dims=[hidden_dim], hidden_dim=16).eval()
+    forecaster = LatentPatchTST(seq_len=12, pred_len=12, d_inv=d_inv,
+                                patch_len=4, stride=2, d_model=16).eval()
+    radar = HutchinsonTopologicalRadar(tau_base=1.0, gamma=0.0)
+    latent_forecast = torch.randn(2, 12, d_inv)
+
+    class FixedGate:
+        def evaluate_uncertainty(self, z, tau_mc, force_escalate):
+            return {"mean": latent_forecast, "is_ood": True,
+                    "ood_mask": torch.tensor([True, False]), "passes_used": 3,
+                    "mean_var": 0.0, "sample_mean_var": torch.zeros(2)}
+
+    projector = torch.diag(torch.tensor([0.0, 1.0, 1.0, 1.0]))
+    guard = ActiveCausalGuard(viae, forecaster, hypernet, FixedGate(), radar,
+                              intervention_projector=projector, monitor_signal="mc")
+    result = guard.forward_stream(torch.randn(2, 12, 7))
+    expected_untouched = viae.decode(latent_forecast, None)[1]
+    assert result["ood_mask"].tolist() == [True, False]
+    assert torch.allclose(result["forecast"][1], expected_untouched, atol=1e-6)

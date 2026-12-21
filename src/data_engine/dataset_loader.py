@@ -10,9 +10,9 @@ Responsibilities (spec Phase 1, task 2):
     * Standard scalar normalization fitted STRICTLY on the training split:
           X_norm = (X - mu_train) / sigma_train
       (zero-variance channels are guarded by std -> 1.0)
-    * Chronological split with lookback overlap for the val/test borders
-      (standard ETT protocol: 12 months train / 4 months val / 4 months test,
-      split_ratios = [0.6, 0.2, 0.2]).
+    * Fixed ETTh1 benchmark borders: 12 months train / 4 months validation /
+      4 months test (30-day months, 14,400 rows used). Optional ratio mode is
+      available for non-ETT data and must be reported separately.
     * Per-window ``domain_id`` (0/1) for domain-stratified FOIL residual alignment.
 
 Numerics: windows are materialized as float32 tensors (full FP32 mandate).
@@ -76,6 +76,7 @@ class ETTh1Dataset(Dataset):
         target="OT",
         scale=True,
         split_ratios=(0.6, 0.2, 0.2),
+        split_policy="ett_standard",
     ):
         self.seq_len = size[0]
         self.pred_len = size[1]
@@ -86,6 +87,7 @@ class ETTh1Dataset(Dataset):
         self.root_path = root_path
         self.data_url = data_url
         self.split_ratios = split_ratios
+        self.split_policy = split_policy
 
         if self.data_url is None and _is_default_etth1_path(self.root_path):
             self.data_url = ETTH1_DEFAULT_DATA_URL
@@ -139,16 +141,25 @@ class ETTh1Dataset(Dataset):
         self.scaler = StandardScaler()
         df_raw = pd.read_csv(self.root_path)
 
-        num_train = int(len(df_raw) * self.split_ratios[0])
-        num_test = int(len(df_raw) * self.split_ratios[2])
-        num_vali = len(df_raw) - num_train - num_test
+        if self.split_policy == "ett_standard":
+            num_train, num_vali, num_test = 12 * 30 * 24, 4 * 30 * 24, 4 * 30 * 24
+            if len(df_raw) < num_train + num_vali + num_test:
+                raise ValueError("ETT standard split requires at least 14,400 rows")
+            used_rows = num_train + num_vali + num_test
+        elif self.split_policy == "ratio":
+            used_rows = len(df_raw)
+            num_train = int(used_rows * self.split_ratios[0])
+            num_test = int(used_rows * self.split_ratios[2])
+            num_vali = used_rows - num_train - num_test
+        else:
+            raise ValueError(f"Unknown split_policy: {self.split_policy}")
 
         border1s = [
             0,
             num_train - self.seq_len,
-            len(df_raw) - num_test - self.seq_len,
+            num_train + num_vali - self.seq_len,
         ]
-        border2s = [num_train, num_train + num_vali, len(df_raw)]
+        border2s = [num_train, num_train + num_vali, used_rows]
 
         type_map = {"train": 0, "val": 1, "test": 2}
         border1 = border1s[type_map[self.flag]]
@@ -234,6 +245,7 @@ def build_dataloaders(config_path="configs/data/etth1.yaml",
             data_url=cfg.get("data_url"),
             target=cfg.get("target_col", "OT"),
             split_ratios=split_ratios,
+            split_policy=cfg.get("split_policy", "ett_standard"),
         )
         loaders[flag] = DataLoader(
             dataset,

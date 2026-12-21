@@ -60,6 +60,18 @@ def test_hutchinson_threshold_scales_with_divergence():
     assert tau_spike > 0.0
 
 
+def test_gate_flags_individual_windows():
+    model = _make_model().eval()
+    engine = AdaptiveMCDropoutEngine(model, s_base=3, s_max=5)
+    z = torch.randn(2, 96, 8)
+    result = engine.evaluate_uncertainty(
+        z, tau_mc=1e9, force_escalate=torch.tensor([True, False])
+    )
+    assert result["ood_mask"].tolist() == [True, False]
+    assert result["is_ood"]
+    assert result["sample_mean_var"].shape == (2,)
+
+
 @pytest.mark.skip(reason="Requires a TRAINED backbone + poisoned OOD split "
                          "(Phase 3 remainder: sigma^2 spike > 300% on OOD)")
 def test_uncertainty_spikes_over_300pct_on_ood():

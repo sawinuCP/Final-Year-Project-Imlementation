@@ -1,10 +1,11 @@
-"""Train literature competitor baselines on ETTh1 (ERM, LatentTSF, IRM-PatchTST)."""
+"""Train local comparison baselines on ETTh1 (ERM, frozen AE, IRM-PatchTST)."""
 
-from _project_root import setup
+from _project_root import setup, limit_batches, batch_count
 
 setup()
 
 import os
+from pathlib import Path
 
 import torch
 import torch.nn as nn
@@ -23,7 +24,9 @@ def train_baselines():
     print("TRAINING LITERATURE COMPETITOR BASELINES ON ETTh1 (FP32 Precision)")
     print("=" * 80)
 
-    os.makedirs("checkpoints/baselines", exist_ok=True)
+    checkpoint_dir = Path(os.environ.get("FYP_CHECKPOINT_DIR", "checkpoints")) / "baselines"
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(int(os.environ.get("FYP_SEED", "42")))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Target Hardware: {device} | Precision: torch.float32\n")
 
@@ -42,13 +45,13 @@ def train_baselines():
     optimizer_erm = optim.Adam(erm_model.parameters(), lr=1e-3, weight_decay=1e-5)
     criterion = nn.MSELoss()
 
-    erm_epochs = 5
+    erm_epochs = int(os.environ.get("FYP_BASELINE_EPOCHS", "5"))
     for epoch in range(1, erm_epochs + 1):
         erm_model.train()
         total_loss = 0.0
-        for bx, by, _ in train_loader:
+        for bx, by, _ in limit_batches(train_loader):
             bx, by = bx.to(device), by.to(device)
-            bx_poisoned = injector.inject_shortcut(bx, y=by, is_ood=False)
+            bx_poisoned = injector.inject_shortcut(bx, is_ood=False)
 
             pred = erm_model(bx_poisoned)
             loss = criterion(pred, by)
@@ -57,23 +60,23 @@ def train_baselines():
             loss.backward()
             optimizer_erm.step()
             total_loss += loss.item()
-        print(f"  Epoch [{epoch:02d}/{erm_epochs:02d}] - ERM MSE Loss: {total_loss / len(train_loader):.4f}")
+        print(f"  Epoch [{epoch:02d}/{erm_epochs:02d}] - ERM MSE Loss: {total_loss / batch_count(train_loader):.4f}")
 
-    torch.save(erm_model.state_dict(), "checkpoints/baselines/erm_patchtst.pt")
-    print("  Saved ERM checkpoint to checkpoints/baselines/erm_patchtst.pt\n")
+    torch.save(erm_model.state_dict(), checkpoint_dir / "erm_patchtst.pt")
+    print(f"  Saved ERM checkpoint to {checkpoint_dir / 'erm_patchtst.pt'}\n")
 
-    print("--- [2/3] Training LatentTSF (Yang et al., ICML 2026) ---")
+    print("--- [2/3] Training local frozen-AE baseline (LatentTSF-inspired) ---")
     latent_tsf = LatentTSFModel(
         in_features=in_features, seq_len=seq_len, pred_len=pred_len, d_latent=8
     ).to(device)
     optimizer_ae = optim.Adam(latent_tsf.autoencoder.parameters(), lr=1e-3)
 
-    ae_epochs = 4
+    ae_epochs = int(os.environ.get("FYP_BASELINE_AE_EPOCHS", "4"))
     print("  Step A: Pre-training LatentTSF Autoencoder on raw sequences...")
     for epoch in range(1, ae_epochs + 1):
         latent_tsf.autoencoder.train()
         ae_loss = 0.0
-        for bx, _, _ in train_loader:
+        for bx, _, _ in limit_batches(train_loader):
             bx = bx.to(device)
             recon = latent_tsf.autoencoder(bx)
             loss = criterion(recon, bx)
@@ -82,20 +85,20 @@ def train_baselines():
             loss.backward()
             optimizer_ae.step()
             ae_loss += loss.item()
-        print(f"    AE Epoch [{epoch:02d}/{ae_epochs:02d}] - Reconstruction MSE: {ae_loss / len(train_loader):.4f}")
+        print(f"    AE Epoch [{epoch:02d}/{ae_epochs:02d}] - Reconstruction MSE: {ae_loss / batch_count(train_loader):.4f}")
 
     print("  Step B: Freezing Autoencoder weights (requires_grad = False)...")
     latent_tsf.freeze_autoencoder()
 
     optimizer_latent = optim.Adam(latent_tsf.latent_forecaster.parameters(), lr=1e-3)
-    forecaster_epochs = 5
+    forecaster_epochs = int(os.environ.get("FYP_BASELINE_EPOCHS", "5"))
     print("  Step C: Training Latent PatchTST on frozen state space...")
     for epoch in range(1, forecaster_epochs + 1):
         latent_tsf.latent_forecaster.train()
         l_loss = 0.0
-        for bx, by, _ in train_loader:
+        for bx, by, _ in limit_batches(train_loader):
             bx, by = bx.to(device), by.to(device)
-            bx_poisoned = injector.inject_shortcut(bx, y=by, is_ood=False)
+            bx_poisoned = injector.inject_shortcut(bx, is_ood=False)
 
             with torch.no_grad():
                 z_x = latent_tsf.autoencoder.encode(bx_poisoned)
@@ -110,23 +113,23 @@ def train_baselines():
             l_loss += loss.item()
         print(
             f"    Forecaster Epoch [{epoch:02d}/{forecaster_epochs:02d}] - "
-            f"Latent MSE: {l_loss / len(train_loader):.4f}"
+                f"Latent MSE: {l_loss / batch_count(train_loader):.4f}"
         )
 
-    torch.save(latent_tsf.state_dict(), "checkpoints/baselines/latent_tsf.pt")
-    print("  Saved LatentTSF checkpoint to checkpoints/baselines/latent_tsf.pt\n")
+    torch.save(latent_tsf.state_dict(), checkpoint_dir / "latent_tsf.pt")
+    print(f"  Saved frozen-AE checkpoint to {checkpoint_dir / 'latent_tsf.pt'}\n")
 
-    print("--- [3/3] Training IRM-PatchTST (FOIL / InvarNet Invariance Penalty) ---")
+    print("--- [3/3] Training local IRMv1-PatchTST baseline ---")
     irm_model = IRMPatchTST(in_features=in_features, seq_len=seq_len, pred_len=pred_len).to(device)
     optimizer_irm = optim.Adam(irm_model.parameters(), lr=1e-3, weight_decay=1e-5)
 
-    irm_epochs = 5
+    irm_epochs = int(os.environ.get("FYP_BASELINE_EPOCHS", "5"))
     for epoch in range(1, irm_epochs + 1):
         irm_model.train()
         total_irm_loss = 0.0
-        for bx, by, domain_ids in train_loader:
+        for bx, by, domain_ids in limit_batches(train_loader):
             bx, by, domain_ids = bx.to(device), by.to(device), domain_ids.to(device)
-            bx_poisoned = injector.inject_shortcut(bx, y=by, is_ood=False)
+            bx_poisoned = injector.inject_shortcut(bx, is_ood=False)
 
             irm_res = irm_model.compute_irm_loss(bx_poisoned, by, domain_ids, lambda_irm=1.0)
             loss = irm_res["loss"]
@@ -137,12 +140,12 @@ def train_baselines():
             total_irm_loss += loss.item()
         print(
             f"  Epoch [{epoch:02d}/{irm_epochs:02d}] - Total IRM Loss: "
-            f"{total_irm_loss / len(train_loader):.4f} (Risk: {irm_res['risk']:.4f}, "
+            f"{total_irm_loss / batch_count(train_loader):.4f} (Risk: {irm_res['risk']:.4f}, "
             f"Penalty: {irm_res['penalty']:.6f})"
         )
 
-    torch.save(irm_model.state_dict(), "checkpoints/baselines/irm_patchtst.pt")
-    print("  Saved IRM-PatchTST checkpoint to checkpoints/baselines/irm_patchtst.pt\n")
+    torch.save(irm_model.state_dict(), checkpoint_dir / "irm_patchtst.pt")
+    print(f"  Saved IRMv1-PatchTST checkpoint to {checkpoint_dir / 'irm_patchtst.pt'}\n")
 
     print("=" * 80)
     print("ALL COMPETITOR BASELINES TRAINED AND CHECKPOINTED SUCCESSFULLY.")
