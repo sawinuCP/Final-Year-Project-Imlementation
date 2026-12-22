@@ -44,6 +44,11 @@ def test_injection_does_not_mutate_input(clean_batch):
     assert torch.equal(clean_batch, original)
 
 
+def test_shortcut_must_not_overwrite_ot(clean_batch):
+    with pytest.raises(ValueError, match="must differ"):
+        SyntheticShortcutInjector("sine_hum", channel_idx=-1).inject_shortcut(clean_batch)
+
+
 def test_untouched_channels_remain_clean(clean_batch):
     injector = SyntheticShortcutInjector("sine_hum", channel_idx=2)
     out = injector.inject_shortcut(clean_batch)
@@ -137,14 +142,14 @@ def test_correlation_helper_length_mismatch_raises():
 def test_build_shortcut_injector_matches_yaml():
     inj = build_shortcut_injector()
     assert inj.shortcut_type == "sine_hum"
-    assert inj.channel_idx == -1
+    assert inj.channel_idx == 0
     assert inj.amplitude == pytest.approx(2.0, rel=1e-3)
 
 
 def test_from_yaml_sine_hum_config():
     inj = SyntheticShortcutInjector.from_yaml("configs/shortcuts/sine_hum.yaml")
     assert inj.shortcut_type == "sine_hum"
-    assert inj.channel_idx == -1
+    assert inj.channel_idx == 0
     assert inj.amplitude == pytest.approx(2.0, rel=1e-3)
     assert inj.freq == pytest.approx(0.1, rel=1e-3)
     assert inj.correlation_strength == pytest.approx(0.92, rel=1e-3)

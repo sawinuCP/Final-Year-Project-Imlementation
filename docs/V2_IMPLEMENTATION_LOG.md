@@ -1,5 +1,23 @@
 # V2 implementation log and research protocol
 
+## Follow-up experiment after the first full Colab run
+
+The first full T4 run (`v2_seed_42`, commit `71924fa`) completed, but later validation detection was near chance (AUROC 0.507; 1.9% shifted versus 2.0% normal windows flagged). Repair slightly increased shifted MSE (0.670380 to 0.670446), while standard ERM scored 0.472109. The combined latent route helped all-channel MSE but hurt OT MSE under shift. These are negative findings for the current hypothesis, not a reason to hide the run or delete `Z_e`.
+
+The next experiment changes the *question's measurement* before trying more complex repairs:
+
+| Issue in first full run | Current experiment change | Why |
+|---|---|---|
+| Cue was added to OT, the target's own observed channel | Add the cue to HUFL (channel 0); reject a cue configured on OT | The target history stays intact, so the model must choose whether to exploit the separate cue. |
+| All-channel MSE could conceal OT failure | Record OT MSE/MAE and ERM's shifted OT degradation | The shortcut hypothesis must first show a meaningful failure on the forecast target. |
+| Channel-independent ERM cannot use a cue in HUFL to forecast OT | Train a channel-mixing MLP control on the same ID windows and report its OT shift degradation | A zero OT effect for channel-independent PatchTST is structural, so the mixing control tests whether the separate cue is usable. |
+| Detector selected on the same first validation half used for thresholds | Set thresholds on the first quarter, select MC or `Z_e` on a separated later segment within the first half, and evaluate on the later half | This exposes detector selection overfitting; a selection AUROC below 0.60 disables repair. |
+| Projector was only checked algebraically | Measure how much ID-to-shift latent energy remains after projection and how much clean future-OT probe information remains | A valid projector can still remove the wrong direction or preserve nearly all shortcut leakage. |
+
+The one-cell notebook still runs the complete experiment. **Retrain all models from scratch** after this cue change; old checkpoints and ZIPs are not comparable as model inputs. Keep the first ZIP as the negative baseline. The next full run remains exploratory until several seeds and a second shift/dataset confirm it. The repository's `projection_diagnostic.json` uses a simple training-fitted mean-OT ridge probe; it is an information check, not proof of causality.
+
+The new one-epoch/two-batch CPU wiring check passed. In this tiny check the channel-independent PatchTST had 0% OT change under the off-target cue, while the channel-mixing control had a 10.3% OT MSE increase. Its detector and projector results are unstable and must not be treated as research findings.
+
 This document explains what changed on `v2-impls` in plain language. It records **engineering checks separately from research results**. The project still asks whether a latent forecaster can detect and reduce error after an input shortcut breaks. A successful code run does not answer that question by itself.
 
 ## Current phase status

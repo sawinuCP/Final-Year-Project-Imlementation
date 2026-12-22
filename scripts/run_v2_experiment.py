@@ -137,6 +137,10 @@ def main() -> None:
         for script in ("train_stage1.py", "train_stage2.py", "train_baselines.py"):
             run([sys.executable, f"scripts/{script}"], env, run_dir / f"{script}.log")
     if args.phase in ("routes", "all"):
+        run([sys.executable, "scripts/diagnose_projection.py",
+             "--checkpoint-dir", env["FYP_CHECKPOINT_DIR"],
+             "--output", str(run_dir / "projection_diagnostic.json")],
+            env, run_dir / "projection_diagnostic.log")
         run([sys.executable, "scripts/evaluate_latent_routes.py",
              "--checkpoint-dir", env["FYP_CHECKPOINT_DIR"],
              "--output", str(run_dir / "latent_route_probe.json")],
@@ -157,9 +161,16 @@ def main() -> None:
         proposed = next(row for row in results if row["Model"] == "CausalTSF-Repair (Proposed)" and row["Setting"] == "OOD (Shifted)")
         no_repair = next(row for row in results if row["Model"] == "CausalTSF-Repair (No Repair)" and row["Setting"] == "OOD (Shifted)")
         proposed_id = next(row for row in results if row["Model"] == "CausalTSF-Repair (Proposed)" and row["Setting"] == "In-Distribution")
+        erm_ood = next(row for row in results if row["Model"] == "Standard ERM PatchTST" and row["Setting"] == "OOD (Shifted)")
+        erm_id = next(row for row in results if row["Model"] == "Standard ERM PatchTST" and row["Setting"] == "In-Distribution")
+        mixing_ood = next(row for row in results if row["Model"] == "Channel-mixing ERM control" and row["Setting"] == "OOD (Shifted)")
+        mixing_id = next(row for row in results if row["Model"] == "Channel-mixing ERM control" and row["Setting"] == "In-Distribution")
         summary = {
             "smoke_only": args.quick,
             "ood_mse_change_vs_no_repair_percent": 100 * (no_repair["MSE"] - proposed["MSE"]) / no_repair["MSE"],
+            "ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - proposed["OT_MSE"]) / no_repair["OT_MSE"],
+            "erm_shift_ot_mse_increase_percent": 100 * (erm_ood["OT_MSE"] - erm_id["OT_MSE"]) / erm_id["OT_MSE"],
+            "mixing_erm_shift_ot_mse_increase_percent": 100 * (mixing_ood["OT_MSE"] - mixing_id["OT_MSE"]) / mixing_id["OT_MSE"],
             "ood_flag_rate_percent": proposed["OOD_Flag_Rate"],
             "id_false_alarm_rate_percent": proposed_id["OOD_Flag_Rate"],
             "ood_repair_rate_percent": proposed["Repair_Trigger_Rate"],

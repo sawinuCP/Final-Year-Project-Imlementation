@@ -16,6 +16,7 @@ from src.evaluation.metrics import EvaluationMetrics, binary_detection_metrics
 from src.baselines.erm_patchtst import ERMPatchTST
 from src.baselines.latent_tsf import LatentTSFModel
 from src.baselines.irm_patchtst import IRMPatchTST
+from src.baselines.cross_channel_mlp import CrossChannelMLP
 from src.stage1_state_constructor.hypernetwork import HypernetworkController
 from src.stage1_state_constructor.viae_module import ActiveVIAE
 from src.stage2_forecaster.patchtst_module import LatentPatchTST
@@ -64,6 +65,7 @@ class BenchmarkRunner:
         repair_triggers, ood_flags, total_windows = 0, 0, 0
         monitor_scores = []
         squared_error_sum, absolute_error_sum, element_count = 0.0, 0.0, 0
+        ot_squared_error_sum, ot_absolute_error_sum, ot_count = 0.0, 0.0, 0
 
         for i, (bx, by, _) in enumerate(loader):
             if max_batches is not None and i >= max_batches:
@@ -105,12 +107,18 @@ class BenchmarkRunner:
             squared_error_sum += error.square().sum().item()
             absolute_error_sum += error.abs().sum().item()
             element_count += error.numel()
+            ot_error = error[..., -1]
+            ot_squared_error_sum += ot_error.square().sum().item()
+            ot_absolute_error_sum += ot_error.abs().sum().item()
+            ot_count += ot_error.numel()
 
         return {
             "Model": model_name,
             "Setting": "OOD (Shifted)" if is_ood else "In-Distribution",
             "MSE": float(squared_error_sum / element_count),
             "MAE": float(absolute_error_sum / element_count),
+            "OT_MSE": float(ot_squared_error_sum / ot_count),
+            "OT_MAE": float(ot_absolute_error_sum / ot_count),
             "Mean_Latency_ms": float(np.mean(latencies)),
             "Windows": total_windows,
             "OOD_Flag_Rate": float(ood_flags / max(1, total_windows)) * 100.0,
@@ -125,6 +133,7 @@ class BenchmarkRunner:
             self.checkpoint_dir / "baselines/erm_patchtst.pt",
             self.checkpoint_dir / "baselines/latent_tsf.pt",
             self.checkpoint_dir / "baselines/irm_patchtst.pt",
+            self.checkpoint_dir / "baselines/cross_channel_mlp.pt",
         ]
         missing = [str(path) for path in required if not path.exists()]
         if missing:
@@ -145,6 +154,11 @@ class BenchmarkRunner:
         erm_model.load_state_dict(torch.load(self.checkpoint_dir / "baselines/erm_patchtst.pt", map_location=self.device))
         erm_model.eval()
         predict_erm = lambda x: (erm_model(x), {"mean_variance": 0.015, "repair_applied": False})
+
+        mixing_model = CrossChannelMLP(seq_len=seq_len, pred_len=pred_len, channels=in_features).to(self.device)
+        mixing_model.load_state_dict(torch.load(self.checkpoint_dir / "baselines/cross_channel_mlp.pt", map_location=self.device))
+        mixing_model.eval()
+        predict_mixing = lambda x: (mixing_model(x), {})
 
         # 2. Baseline: LatentTSF
         latent_tsf = LatentTSFModel(in_features=in_features, seq_len=seq_len, pred_len=pred_len, d_latent=8).to(self.device)
@@ -209,6 +223,8 @@ class BenchmarkRunner:
         benchmarks = [
             self.evaluate_model("Standard ERM PatchTST", predict_erm, loader, injector, is_ood=False),
             self.evaluate_model("Standard ERM PatchTST", predict_erm, loader, injector, is_ood=True),
+            self.evaluate_model("Channel-mixing ERM control", predict_mixing, loader, injector, is_ood=False),
+            self.evaluate_model("Channel-mixing ERM control", predict_mixing, loader, injector, is_ood=True),
             self.evaluate_model("Local frozen-AE baseline", predict_latent_tsf, loader, injector, is_ood=True),
             self.evaluate_model("IRMv1-PatchTST baseline", predict_irm, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (No Repair)", predict_causal_no_repair, loader, injector, is_ood=True),

@@ -27,7 +27,7 @@ DEFAULT_BASELINE_DRIFT_CONFIG = "configs/shortcuts/baseline_drift.yaml"
 # Canonical pilot defaults (mirrored in configs/shortcuts/sine_hum.yaml).
 _DEFAULTS = {
     "shortcut_type": "sine_hum",
-    "channel_idx": -1,
+    "channel_idx": 0,
     "amplitude": 2.0,
     "freq": 0.1,
     "correlation_strength": 0.92,
@@ -87,7 +87,7 @@ class SyntheticShortcutInjector:
             if ood_freq_multiplier is not None
             else _DEFAULTS["ood_freq_multiplier"]
         )
-        # Index into the observed x window (OT = last column in ETTh1).
+        # OT is the last channel; the injected cue must occupy another channel.
         self.target_idx = -1
 
     @classmethod
@@ -151,6 +151,10 @@ class SyntheticShortcutInjector:
             raise ValueError("x must be a floating-point [batch, time, channels] tensor")
         x_mod = x.clone()
         b, seq_len, _d = x_mod.shape
+        if not -_d <= self.channel_idx < _d:
+            raise ValueError("shortcut channel is outside the input width")
+        if self.channel_idx % _d == self.target_idx % _d:
+            raise ValueError("shortcut channel must differ from the observed OT target channel")
         device = x.device
         target_signal = x[:, :, self.target_idx]
 

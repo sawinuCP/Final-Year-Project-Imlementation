@@ -1,13 +1,14 @@
 # =============================================================================
 # Shortcut Type A — Target-aligned sine hum  [Phase 1, src/data_engine]
-# Injected on channel_idx (default OT / last channel). ID: correlated with Y;
+# Injected on channel_idx (default HUFL / first channel), leaving OT unchanged.
+# ID: correlated with observed OT history and indirectly with future OT;
 # OOD: inverted correlation + frequency shift (see ood_test.omega_multiplier).
 # =============================================================================
 
 shortcut:
   type: sine_hum
   enabled: true
-  channel_idx: -1
+  channel_idx: 0
   amplitude: 2.0
   freq: 0.1
   correlation_strength: 0.92

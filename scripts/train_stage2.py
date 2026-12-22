@@ -52,7 +52,12 @@ def train_stage2():
     # Chronological calibration half; the later validation half is reserved
     # for development evaluation, with a full window+horizon gap.
     calibration_count = len(val_dataset) // 2
-    val_loader = DataLoader(Subset(val_dataset, range(calibration_count)), batch_size=32, shuffle=False)
+    threshold_end = len(val_dataset) // 4
+    selection_start = threshold_end + val_dataset.seq_len + val_dataset.pred_len
+    if selection_start >= calibration_count:
+        raise ValueError("validation split too short for threshold/selection separation")
+    threshold_loader = DataLoader(Subset(val_dataset, range(threshold_end)), batch_size=32, shuffle=False)
+    selection_loader = DataLoader(Subset(val_dataset, range(selection_start, calibration_count)), batch_size=32, shuffle=False)
 
     injector = build_shortcut_injector()
     forecaster = LatentPatchTST(seq_len=96, pred_len=96, d_inv=d_inv, patch_len=16, stride=8, d_model=64, dropout=0.15).to(device)
@@ -91,35 +96,38 @@ def train_stage2():
     print("\nCalibrating fixed gates on ID-artifact validation inputs (95th percentile)...")
     forecaster.eval()
     mc_engine = AdaptiveMCDropoutEngine(forecaster, s_base=10, s_max=30)
-    val_variances = {"id": [], "ood": []}
-    val_ze_energies = {"id": [], "ood": []}
+    def collect_scores(loader):
+        variances = {"id": [], "ood": []}
+        energies = {"id": [], "ood": []}
+        for batch_index, (bx, _, _) in enumerate(limit_batches(loader)):
+            for setting, shifted in (("id", False), ("ood", True)):
+                bx_eval = injector.inject_shortcut(bx.to(device), is_ood=shifted)
+                with torch.no_grad():
+                    z_val, _, _, z_e_val, _, _ = viae.encode(bx_eval, mod_normal, deterministic=True)
+                torch.manual_seed(1000 + batch_index)
+                res = mc_engine.evaluate_uncertainty(z_val, tau_mc=1e9)
+                variances[setting].extend(res["sample_mean_var"].cpu().tolist())
+                energies[setting].extend(z_e_val.square().mean(dim=(1, 2)).cpu().tolist())
+        return variances, energies
 
-    for batch_index, (bx, _, _) in enumerate(limit_batches(val_loader)):
-        for setting, shifted in (("id", False), ("ood", True)):
-            bx_eval = injector.inject_shortcut(bx.to(device), is_ood=shifted)
-            with torch.no_grad():
-                z_val, _, _, z_e_val, _, _ = viae.encode(bx_eval, mod_normal, deterministic=True)
-            # Paired settings use the same dropout seed.
-            torch.manual_seed(1000 + batch_index)
-            res = mc_engine.evaluate_uncertainty(z_val, tau_mc=1e9)
-            val_variances[setting].extend(res["sample_mean_var"].cpu().tolist())
-            val_ze_energies[setting].extend(z_e_val.square().mean(dim=(1, 2)).cpu().tolist())
-
-    tau_base = float(np.percentile(val_variances["id"], 95))
-    tau_ze = float(np.percentile(val_ze_energies["id"], 95))
-    labels = np.r_[np.zeros(len(val_variances["id"])), np.ones(len(val_variances["ood"]))]
-    auc_mc = binary_detection_metrics(labels, val_variances["id"] + val_variances["ood"])["auroc"]
-    auc_ze = binary_detection_metrics(labels, val_ze_energies["id"] + val_ze_energies["ood"])["auroc"]
+    threshold_variances, threshold_energies = collect_scores(threshold_loader)
+    selection_variances, selection_energies = collect_scores(selection_loader)
+    tau_base = float(np.percentile(threshold_variances["id"], 95))
+    tau_ze = float(np.percentile(threshold_energies["id"], 95))
+    labels = np.r_[np.zeros(len(selection_variances["id"])), np.ones(len(selection_variances["ood"]))]
+    auc_mc = binary_detection_metrics(labels, selection_variances["id"] + selection_variances["ood"])["auroc"]
+    auc_ze = binary_detection_metrics(labels, selection_energies["id"] + selection_energies["ood"])["auroc"]
     best_signal = "mc" if auc_mc >= auc_ze else "ze"
-    monitor_signal = best_signal if max(auc_mc, auc_ze) >= 0.55 else "none"
+    monitor_signal = best_signal if max(auc_mc, auc_ze) >= 0.60 else "none"
     print(f"Calibrated tau_base: {tau_base:.8f}")
     print(f"Calibrated tau_ze: {tau_ze:.8f}")
-    print(f"Calibration AUROC: MC={auc_mc:.3f}, Z_e={auc_ze:.3f}; selected={monitor_signal}")
+    print(f"Separated selection AUROC: MC={auc_mc:.3f}, Z_e={auc_ze:.3f}; selected={monitor_signal}")
     with open(checkpoint_dir / "calibration_stats.json", "w") as f:
         json.dump({"tau_base": tau_base, "tau_ze": tau_ze, "quantile": 0.95,
                    "radar_gamma": 0.0, "monitor_signal": monitor_signal,
                    "calibration_auc_mc": auc_mc, "calibration_auc_ze": auc_ze,
-                   "calibration_windows_per_setting": len(val_variances["id"])}, f, indent=4)
+                   "threshold_windows_per_setting": len(threshold_variances["id"]),
+                   "selection_windows_per_setting": len(selection_variances["id"])}, f, indent=4)
 
 
 if __name__ == "__main__":

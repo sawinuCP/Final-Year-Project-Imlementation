@@ -15,6 +15,7 @@ from torch.utils.data import DataLoader
 from src.baselines.erm_patchtst import ERMPatchTST
 from src.baselines.irm_patchtst import IRMPatchTST
 from src.baselines.latent_tsf import LatentTSFModel
+from src.baselines.cross_channel_mlp import CrossChannelMLP
 from src.data_engine.dataset_loader import ETTh1Dataset
 from src.data_engine.shortcut_injector import build_shortcut_injector
 
@@ -64,6 +65,23 @@ def train_baselines():
 
     torch.save(erm_model.state_dict(), checkpoint_dir / "erm_patchtst.pt")
     print(f"  Saved ERM checkpoint to {checkpoint_dir / 'erm_patchtst.pt'}\n")
+
+    print("--- Training channel-mixing ERM control ---")
+    mixing_model = CrossChannelMLP(seq_len=seq_len, pred_len=pred_len, channels=in_features).to(device)
+    mixing_optimizer = optim.Adam(mixing_model.parameters(), lr=1e-3, weight_decay=1e-5)
+    for epoch in range(1, erm_epochs + 1):
+        mixing_model.train()
+        total_loss = 0.0
+        for bx, by, _ in limit_batches(train_loader):
+            bx, by = bx.to(device), by.to(device)
+            pred = mixing_model(injector.inject_shortcut(bx))
+            loss = criterion(pred, by)
+            mixing_optimizer.zero_grad()
+            loss.backward()
+            mixing_optimizer.step()
+            total_loss += loss.item()
+        print(f"  Epoch [{epoch:02d}/{erm_epochs:02d}] - Mixing ERM MSE: {total_loss / batch_count(train_loader):.4f}")
+    torch.save(mixing_model.state_dict(), checkpoint_dir / "cross_channel_mlp.pt")
 
     print("--- [2/3] Training local frozen-AE baseline (LatentTSF-inspired) ---")
     latent_tsf = LatentTSFModel(
