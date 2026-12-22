@@ -96,7 +96,7 @@ def diagnose_shortcut(run_dir: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Reproducible v2 experiment entry point")
-    parser.add_argument("--phase", choices=("verify", "diagnose", "raw-control", "stress", "train", "routes", "interventions", "cue-diagnostic", "benchmark", "final-test", "all"), default="all")
+    parser.add_argument("--phase", choices=("verify", "diagnose", "raw-control", "stress", "train", "routes", "interventions", "cue-diagnostic", "recoverability", "representation-ablation", "research-next", "benchmark", "final-test", "all"), default="all")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--quick", action="store_true", help="One-epoch integration run; not research evidence")
     parser.add_argument("--sensor-loss", action="store_true", help="Hide OT history after constructing the separate-channel cue")
@@ -123,6 +123,7 @@ def main() -> None:
     if args.quick:
         env.update(FYP_STAGE1_EPOCHS="1", FYP_STAGE2_EPOCHS="1",
                    FYP_BASELINE_EPOCHS="1", FYP_BASELINE_AE_EPOCHS="1", FYP_STRESS_EPOCHS="1",
+                   FYP_RECOVERABILITY_EPOCHS="1",
                    FYP_MAX_BATCHES="2")
 
     import torch
@@ -152,7 +153,7 @@ def main() -> None:
     except (OSError, subprocess.CalledProcessError):
         manifest["git_commit"] = None
 
-    if args.phase in ("verify", "all"):
+    if args.phase in ("verify", "research-next", "all"):
         run([sys.executable, "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider"], env,
             None if args.phase == "verify" else run_dir / "verify.log")
     if args.phase in ("diagnose", "train", "all"):
@@ -195,6 +196,15 @@ def main() -> None:
              "--checkpoint-dir", env["FYP_CHECKPOINT_DIR"],
              "--output", str(run_dir / "monitor_candidates.json")],
             env, run_dir / "monitor_candidates.log")
+    if args.phase in ("recoverability", "research-next"):
+        run([sys.executable, "scripts/probe_recoverability.py",
+             "--output", str(run_dir / "recoverability_probe.json")],
+            env, run_dir / "recoverability_probe.log")
+    if args.phase in ("representation-ablation", "research-next"):
+        run([sys.executable, "scripts/compare_representation_ablations.py",
+             "--output", str(run_dir / "representation_ablations.json"),
+             "--checkpoint-dir", str(run_dir / "representation_checkpoints")],
+            env, run_dir / "representation_ablations.log")
     if args.phase in ("benchmark", "final-test", "all"):
         from src.evaluation.benchmark_runner import BenchmarkRunner
 

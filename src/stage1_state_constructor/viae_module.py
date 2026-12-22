@@ -25,8 +25,12 @@ class CausalConvBlock(nn.Module):
 
 
 class ActiveVIAE(nn.Module):
-    def __init__(self, in_features: int = 7, seq_len: int = 96, d_inv: int = 16, d_e: int = 4, hidden_dim: int = 64):
+    def __init__(self, in_features: int = 7, seq_len: int = 96, d_inv: int = 16, d_e: int = 4, hidden_dim: int = 64,
+                 projection_mode: str = "pica"):
         super(ActiveVIAE, self).__init__()
+        if projection_mode not in ("pica", "identity"):
+            raise ValueError("projection_mode must be pica or identity")
+        self.projection_mode = projection_mode
         self.in_features = in_features
         self.seq_len = seq_len
         self.d_inv = d_inv
@@ -78,8 +82,13 @@ class ActiveVIAE(nn.Module):
 
     def encode(self, x: torch.Tensor, modulations: dict = None, deterministic: bool = False):
         # 1. Project through PICA
-        x_inv_proj = self.pica.project_invariant(x)
-        x_spur_proj = self.pica.project_spurious(x)
+        if self.projection_mode == "pica":
+            x_inv_proj = self.pica.project_invariant(x)
+            x_spur_proj = self.pica.project_spurious(x)
+        else:
+            # Ablation: both encoder branches see the same full input. Keep
+            # layer widths and trainable parameter count unchanged.
+            x_inv_proj = x_spur_proj = x
 
         # 2. Encode Invariant Path
         h_inv = self.enc_inv(x_inv_proj.permute(0, 2, 1))
