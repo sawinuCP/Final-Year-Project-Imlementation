@@ -74,7 +74,9 @@ def main():
     ).to(device)
     torch.save({"projector": shift_projector.cpu(),
                 "sensor_loss": os.environ.get("FYP_SENSOR_LOSS", "0") == "1",
-                "shift_mode": os.environ.get("FYP_SHIFT_MODE", "inversion")},
+                "shift_mode": os.environ.get("FYP_SHIFT_MODE", "inversion"),
+                "cue_mode": os.environ.get("FYP_CUE_MODE", "add"),
+                "shift_steps": int(os.environ.get("FYP_CIRCULAR_SHIFT_STEPS", "48"))},
                args.checkpoint_dir / "training_shift_projector.pt")
 
     dataset = ETTh1Dataset(flag="val")

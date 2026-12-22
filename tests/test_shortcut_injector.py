@@ -77,6 +77,21 @@ def test_lagged_inversion_uses_only_past_observations(clean_batch):
                           -clean_batch[:, :1, -1].expand(-1, 24))
 
 
+def test_circular_shift_preserves_cue_marginal(clean_batch):
+    injector = SyntheticShortcutInjector("sine_hum", channel_idx=0)
+    injector.shift_mode = "circular_shift"
+    injector.cue_mode = "replace"
+    injector.mask_target_history = True
+    normal = injector.inject_shortcut(clean_batch)
+    shifted = injector.inject_shortcut(clean_batch, is_ood=True)
+    assert torch.allclose(shifted[..., 0], torch.roll(normal[..., 0], shifts=48, dims=1))
+    assert torch.allclose(normal[..., 0].square().mean(dim=1),
+                          shifted[..., 0].square().mean(dim=1))
+    assert torch.allclose((normal[..., 0] - torch.roll(normal[..., 0], 1, 1)).square().mean(dim=1),
+                          (shifted[..., 0] - torch.roll(shifted[..., 0], 1, 1)).square().mean(dim=1))
+    assert torch.count_nonzero(shifted[..., -1]) == 0
+
+
 def test_untouched_channels_remain_clean(clean_batch):
     injector = SyntheticShortcutInjector("sine_hum", channel_idx=2)
     out = injector.inject_shortcut(clean_batch)

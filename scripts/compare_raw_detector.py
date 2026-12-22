@@ -29,7 +29,7 @@ def collect(dataset, injector):
             cue = observed[..., injector.channel_idx]
             scores["cue_energy"][setting].extend(cue.square().mean(dim=1).tolist())
             scores["cue_difference_energy"][setting].extend(
-                (cue[:, 1:] - cue[:, :-1]).square().mean(dim=1).tolist()
+                (cue - torch.roll(cue, shifts=1, dims=1)).square().mean(dim=1).tolist()
             )
     return scores
 
@@ -61,6 +61,8 @@ def main():
     result = {"selected_on_separate_validation_segment": selected,
               "sensor_loss": os.environ.get("FYP_SENSOR_LOSS", "0") == "1",
               "shift_mode": os.environ.get("FYP_SHIFT_MODE", "inversion"),
+              "cue_mode": os.environ.get("FYP_CUE_MODE", "add"),
+              "shift_steps": int(os.environ.get("FYP_CIRCULAR_SHIFT_STEPS", "48")),
               "quick_smoke_only": bool(os.environ.get("FYP_MAX_BATCHES")),
               "scores": rows,
               "note": "Input-only raw detector. Comparison labels are synthetic; selection and later validation are separated. No future target is used."}

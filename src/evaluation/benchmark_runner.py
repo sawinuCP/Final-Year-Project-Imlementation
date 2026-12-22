@@ -220,9 +220,12 @@ class BenchmarkRunner:
         shift_record = torch.load(self.checkpoint_dir / "training_shift_projector.pt", map_location=self.device)
         if shift_record["sensor_loss"] != (os.environ.get("FYP_SENSOR_LOSS", "0") == "1"):
             raise RuntimeError("Training-shift projector sensor-loss protocol does not match this benchmark run")
+        if shift_record.get("cue_mode", "add") != os.environ.get("FYP_CUE_MODE", "add"):
+            raise RuntimeError("Training-shift projector cue protocol does not match this benchmark run")
         shift_projector_name = (
             "CausalTSF-Repair (Shift Projector)"
             if shift_record["shift_mode"] == os.environ.get("FYP_SHIFT_MODE", "inversion")
+            and (shift_record["shift_mode"] != "circular_shift" or shift_record.get("shift_steps", 48) == int(os.environ.get("FYP_CIRCULAR_SHIFT_STEPS", "48")))
             else "CausalTSF-Repair (Transfer Shift Projector)"
         )
         guard_shift_projector = ActiveCausalGuard(
@@ -278,14 +281,14 @@ class BenchmarkRunner:
         raw_detector_path = self.checkpoint_dir.parent / "raw_detector_comparison.json"
         if raw_detector_path.exists():
             raw_detector = json.loads(raw_detector_path.read_text(encoding="utf-8"))
-            if raw_detector["sensor_loss"] != (os.environ.get("FYP_SENSOR_LOSS", "0") == "1") or raw_detector["shift_mode"] != os.environ.get("FYP_SHIFT_MODE", "inversion"):
+            if raw_detector["sensor_loss"] != (os.environ.get("FYP_SENSOR_LOSS", "0") == "1") or raw_detector["shift_mode"] != os.environ.get("FYP_SHIFT_MODE", "inversion") or raw_detector["cue_mode"] != os.environ.get("FYP_CUE_MODE", "add") or raw_detector.get("shift_steps", 48) != int(os.environ.get("FYP_CIRCULAR_SHIFT_STEPS", "48")):
                 raise RuntimeError("Raw detector calibration protocol does not match benchmark")
             raw_score_name = raw_detector["selected_on_separate_validation_segment"]
             raw_cutoff = raw_detector["scores"][raw_score_name]["id_95th_threshold"]
 
             def raw_detector_mask(x):
                 cue = x[..., injector.channel_idx]
-                raw_score = (cue[:, 1:] - cue[:, :-1]).square().mean(dim=1) if raw_score_name == "cue_difference_energy" else cue.square().mean(dim=1)
+                raw_score = (cue - torch.roll(cue, shifts=1, dims=1)).square().mean(dim=1) if raw_score_name == "cue_difference_energy" else cue.square().mean(dim=1)
                 return raw_score > raw_cutoff
 
             def predict_raw_detector_fallback(x):

@@ -1,5 +1,13 @@
 # V2 implementation log and research protocol
 
+## Circular replacement-cue pilot (next GPU experiment)
+
+`--cue-mode replace --shift-mode circular_shift --shift-steps 48 --sensor-loss` starts a new training protocol. The ID proxy cue replaces HUFL and is built from observed OT history; the model's OT history is then masked. OOD circularly shifts that cue by 48 steps. Each window's cue values, energy and circular first-difference energy are preserved exactly, while time alignment changes. No future target enters the cue. This is a synthetic proxy-sensor scenario, not a claim about a real missing OT sensor.
+
+A five-epoch CPU preflight gave a channel-mixing control later-validation OT MSE 0.203 ID and 0.250 shifted (23.1% worse). Two simple raw marginal energy scores each had later-validation AUROC about 0.50. Exploratory offsets 12, 24, 48 and 72 gave approximately 5.5%, 14.9%, 23.1% and 22.4% degradation. **The 48-step distance was selected after viewing validation**, so this is development evidence, not independent confirmation. More capable raw temporal detectors may still identify the shift. The full one-epoch/two-batch CPU smoke completed; its metrics are wiring checks only.
+
+The Colab notebook now retrains every model under this protocol. The full pilot must establish whether the trained proposed model actually fails under the shift, whether its latent monitor detects it, and whether projection improves OT without ID damage. If those fail, report the negative result and revise the method without tuning on ETTh1 test data.
+
 ## Follow-up experiment after the first full Colab run
 
 ### Paired intervention ablation on the second Colab checkpoint

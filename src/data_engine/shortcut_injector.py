@@ -56,8 +56,12 @@ def build_shortcut_injector(
     injector = SyntheticShortcutInjector.from_yaml(path)
     injector.mask_target_history = os.environ.get("FYP_SENSOR_LOSS", "0") == "1"
     injector.shift_mode = os.environ.get("FYP_SHIFT_MODE", "inversion")
-    if injector.shift_mode not in ("inversion", "frequency_only", "lagged_inversion"):
-        raise ValueError("FYP_SHIFT_MODE must be inversion, frequency_only, or lagged_inversion")
+    injector.cue_mode = os.environ.get("FYP_CUE_MODE", "add")
+    injector.circular_shift_steps = int(os.environ.get("FYP_CIRCULAR_SHIFT_STEPS", "48"))
+    if injector.shift_mode not in ("inversion", "frequency_only", "lagged_inversion", "circular_shift"):
+        raise ValueError("unsupported FYP_SHIFT_MODE")
+    if injector.cue_mode not in ("add", "replace"):
+        raise ValueError("FYP_CUE_MODE must be add or replace")
     return injector
 
 
@@ -96,6 +100,8 @@ class SyntheticShortcutInjector:
         self.target_idx = -1
         self.mask_target_history = False
         self.shift_mode = "inversion"
+        self.cue_mode = "add"
+        self.circular_shift_steps = 48
 
     @classmethod
     def from_yaml(cls, config_path: str) -> SyntheticShortcutInjector:
@@ -168,12 +174,18 @@ class SyntheticShortcutInjector:
         t = torch.arange(seq_len, dtype=torch.float32, device=device).unsqueeze(0).repeat(b, 1)
 
         if self.shortcut_type == "sine_hum":
-            if not is_ood:
+            if not is_ood or self.shift_mode == "circular_shift":
                 phase_shift = target_signal * 0.5
                 cue = self.amplitude * torch.sin(2.0 * np.pi * self.freq * t + phase_shift)
                 shortcut = (self.correlation_strength * target_signal) + (
                     (1.0 - self.correlation_strength) * cue
                 )
+                if is_ood:
+                    if self.cue_mode != "replace":
+                        raise ValueError("circular_shift requires replace cue mode")
+                    if not 1 <= self.circular_shift_steps < seq_len:
+                        raise ValueError("circular shift steps must be between 1 and sequence length - 1")
+                    shortcut = torch.roll(shortcut, shifts=self.circular_shift_steps, dims=1)
             else:
                 shifted_freq = self.freq * self.ood_freq_multiplier
                 cue = self.amplitude * torch.sin(
@@ -189,7 +201,10 @@ class SyntheticShortcutInjector:
                     sign = -1.0 if self.shift_mode == "inversion" else 1.0
                     shortcut = (sign * self.correlation_strength * target_signal) + cue
 
-            x_mod[:, :, self.channel_idx] += shortcut
+            if self.cue_mode == "replace":
+                x_mod[:, :, self.channel_idx] = shortcut
+            else:
+                x_mod[:, :, self.channel_idx] += shortcut
 
         elif self.shortcut_type == "baseline_drift":
             if not is_ood:

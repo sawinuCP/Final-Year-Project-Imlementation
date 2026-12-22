@@ -71,8 +71,16 @@ def diagnose_shortcut(run_dir: Path) -> dict:
         for index in range(0, len(dataset), 16):
             x, y, _ = dataset[index]
             x = x.unsqueeze(0)
-            cue_id.append((injector.inject_shortcut(x) - x)[0, :, injector.channel_idx].mean().item())
-            cue_ood.append((injector.inject_shortcut(x, is_ood=True) - x)[0, :, injector.channel_idx].mean().item())
+            id_view = injector.inject_shortcut(x)
+            shifted_view = injector.inject_shortcut(x, is_ood=True)
+            if injector.cue_mode == "replace":
+                # Window means are invariant to a circular shift; inspect the
+                # recent cue segment that a forecaster can actually use.
+                cue_id.append(id_view[0, -24:, injector.channel_idx].mean().item())
+                cue_ood.append(shifted_view[0, -24:, injector.channel_idx].mean().item())
+            else:
+                cue_id.append((id_view - x)[0, :, injector.channel_idx].mean().item())
+                cue_ood.append((shifted_view - x)[0, :, injector.channel_idx].mean().item())
             future.append(y[:, -1].mean().item())
         findings[flag] = {
             "sampled_windows": len(future),
@@ -92,7 +100,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--quick", action="store_true", help="One-epoch integration run; not research evidence")
     parser.add_argument("--sensor-loss", action="store_true", help="Hide OT history after constructing the separate-channel cue")
-    parser.add_argument("--shift-mode", choices=("inversion", "frequency_only", "lagged_inversion"), default="inversion")
+    parser.add_argument("--shift-mode", choices=("inversion", "frequency_only", "lagged_inversion", "circular_shift"), default="inversion")
+    parser.add_argument("--cue-mode", choices=("add", "replace"), default="add")
+    parser.add_argument("--shift-steps", type=int, default=48)
     parser.add_argument("--run-dir", type=Path, default=None)
     args = parser.parse_args()
 
@@ -104,8 +114,12 @@ def main() -> None:
     env["FYP_CHECKPOINT_DIR"] = str(run_dir / "checkpoints")
     env["FYP_SENSOR_LOSS"] = "1" if args.sensor_loss else "0"
     env["FYP_SHIFT_MODE"] = args.shift_mode
+    env["FYP_CUE_MODE"] = args.cue_mode
+    env["FYP_CIRCULAR_SHIFT_STEPS"] = str(args.shift_steps)
     os.environ["FYP_SENSOR_LOSS"] = env["FYP_SENSOR_LOSS"]
     os.environ["FYP_SHIFT_MODE"] = env["FYP_SHIFT_MODE"]
+    os.environ["FYP_CUE_MODE"] = env["FYP_CUE_MODE"]
+    os.environ["FYP_CIRCULAR_SHIFT_STEPS"] = env["FYP_CIRCULAR_SHIFT_STEPS"]
     if args.quick:
         env.update(FYP_STAGE1_EPOCHS="1", FYP_STAGE2_EPOCHS="1",
                    FYP_BASELINE_EPOCHS="1", FYP_BASELINE_AE_EPOCHS="1", FYP_STRESS_EPOCHS="1",
@@ -119,6 +133,8 @@ def main() -> None:
         "quick_smoke_only": args.quick,
         "sensor_loss": args.sensor_loss,
         "shift_mode": args.shift_mode,
+        "cue_mode": args.cue_mode,
+        "shift_steps": args.shift_steps,
         "phase": args.phase,
         "python": platform.python_version(),
         "torch": torch.__version__,
