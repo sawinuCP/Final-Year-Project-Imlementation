@@ -1,5 +1,22 @@
 # V2 implementation log and research protocol
 
+## Fixed recoverable sensor-fault screen, seeds 42 and 43
+
+**Previous way:** the most damaging shift inverted the synthetic proxy cue. A simple raw statistic detected it perfectly, and removing the cue beat the informed latent projector. Complete proxy loss was poorly recoverable from other ETTh1 channels. Neither situation gave a convincing test of distinctive self-repair.
+
+**Current way:** `scripts/screen_recoverable_sensor_shifts.py` replays the two full current-representation checkpoints with three fixed changes to the observed proxy: half gain, +0.5 standardized-unit offset, and a six-step lag. This screen did not tune their magnitudes after viewing their scores. Half gain and offset have exact known inverses, so the information in the proxy remains available. The script applies each inverse to the *changed input* as a recoverability check. It compares no intervention, the existing training-inversion projector, cue zeroing, and a single raw-input gate calibrated on early ID validation. All scores use the separated later validation segment. These faults remain synthetic; the screen is development evidence, not an independent study.
+
+| Fault, no-intervention OT MSE | Seed 42 | Seed 43 | Raw gate flags |
+|---|---:|---:|---:|
+| Normal proxy | 0.189 | 0.193 | 0% |
+| Half gain | 0.199 | 0.210 | 96.3% |
+| +0.5 offset | 0.239 | 0.239 | 0% |
+| Six-step lag | 0.185 | 0.199 | 0% |
+
+The known inverse restores normal-proxy error for half gain and offset in both seeds, confirming that these two faults preserve proxy information. But their forecast damage is small to moderate, and the six-step lag barely hurts. The inversion-trained projector scores about 0.32–0.34 OT MSE across these conditions, including normal inputs, so it **does not transfer** to these faults. The raw gate identifies half gain but then cue zeroing makes error worse (about 0.251/0.274). It misses the offset altogether. This screen rules out these exact faults and controls as evidence for the proposed self-repair mechanism. It does not rule out a different, well-specified repair method.
+
+**Research decision:** do not run a larger GPU study on these same proxy faults. The next essential milestone is a new task setting with independent redundant target information and a realistic sensor failure that causes a substantial model error while leaving the target recoverable. Specify the failure, detector, fallback, evaluation metrics and simple controls *before* looking at its validation results. Then train and compare across seeds and an independent dataset/holdout. The project's current self-healing, general OOD, calibrated uncertainty and sub-2 ms claims remain unverified. See [research status and remaining work](RESEARCH_STATUS_AND_REMAINING_WORK.md) for the plain-language completion plan.
+
 ## Second-seed replication and current research decision
 
 I ran the full single-cell notebook myself on Colab's Tesla T4 for seed 43 and downloaded `causaltsf_research_next_seed43_results.zip`. The ZIP passed its CRC check. The manifest records commit `cc50d9b`, the same data/configuration/shortcut hashes as seed 42, 20 Stage 1 epochs, 15 Stage 2 epochs, replacement proxy with masked OT history, and no quick-run cap. Verification reported 48 passed and one skipped. All scores below use the later ETTh1 **validation** segment; no test split was used. The 48-step circular shift was selected during development.
