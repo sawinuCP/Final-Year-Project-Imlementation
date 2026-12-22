@@ -1,5 +1,29 @@
 # V2 implementation log and research protocol
 
+## Second-seed replication and current research decision
+
+I ran the full single-cell notebook myself on Colab's Tesla T4 for seed 43 and downloaded `causaltsf_research_next_seed43_results.zip`. The ZIP passed its CRC check. The manifest records commit `cc50d9b`, the same data/configuration/shortcut hashes as seed 42, 20 Stage 1 epochs, 15 Stage 2 epochs, replacement proxy with masked OT history, and no quick-run cap. Verification reported 48 passed and one skipped. All scores below use the later ETTh1 **validation** segment; no test split was used. The 48-step circular shift was selected during development.
+
+| Representation and condition (OT MSE) | Seed 42 | Seed 43 |
+|---|---:|---:|
+| Current, ID | 0.189 | 0.193 |
+| No PICA, ID | 0.240 | 0.249 |
+| No consistency, ID | 1.196 | 1.216 |
+| Current, circular shift | 0.189 | 0.210 |
+| No PICA, circular shift | 0.243 | 0.211 |
+| No consistency, circular shift | 0.991 | 1.029 |
+| Current, inversion transfer | 0.687 | 0.808 |
+| No PICA, inversion transfer | 1.341 | 0.750 |
+| No consistency, inversion transfer | 2.294 | 6.424 |
+
+**What repeats:** removing consistency severely worsens ID OT forecasting and the synthetic shifts in both seeds. A new CPU-only checkpoint diagnostic, `scripts/diagnose_representation_states.py`, measured later-validation forecast-latent error RMS of 1.26/1.15 for current, 1.47/1.63 for no PICA, and 4.54/3.11 for no consistency (seeds 42/43). The no-consistency future latent also grew much larger than current. This suggests a training stability or scale problem under the fixed budget; the diagnostic does not establish the causal reason. PICA improves **ID OT** MSE in both seeds, but no PICA has better ID **all-channel** MSE (0.490/0.509 versus current 0.679/0.656). Under inversion, the no-PICA ranking reverses in seed 43. We therefore have a target-specific ID benefit, **not** a replicated PICA advantage on OOD transfer or a proof of causal disentanglement. The circular comparison is essentially tied in seed 43.
+
+The full recoverability probe repeats the weak other-sensor result: other-sensors-only OT MSE is 0.868/1.002 (seeds 42/43), versus a constant-zero 0.490 in both; early-validation-tuned ridge from other sensors reaches 0.465 in both. Proxy-only reaches 0.098/0.099 ID OT MSE. Under these tested models, a fully absent proxy leaves too little useful information for a credible self-healing demonstration. This is model- and budget-dependent, not proof that recovery is impossible.
+
+The CPU transfer replay on each saved current checkpoint tested an inversion-aware rank-1 projector fitted from **training** ID/inversion pairs. It reduced inversion OT MSE from 0.687 to 0.355 in seed 42 and 0.808 to 0.322 in seed 43, but applying it to ID windows raised OT MSE from 0.189 to 0.326 and 0.193 to 0.324. A raw cue first-difference detector calibrated on early ID validation scored AUROC 1.0, 0% later-validation ID flags and 100% inversion flags in both seeds. That simple gate plus cue-zero fallback reached inversion OT MSE 0.256/0.280 while preserving ID OT MSE 0.189/0.193, beating the informed projector on this synthetic shift. The projector was told the inversion family through training pairs, and the raw detector sees a conspicuous inversion. These are useful controls and negative evidence for the proposed causal repair claim.
+
+**Decision for the next research phase:** stop treating inversion or the chosen circular shift as evidence of a general self-healing contribution. Preserve both seeds and the negative ablations. Next, predeclare a physically plausible sensor corruption where the target remains recoverable from observed channels, and compare the proposed detector/intervention against a raw-input gate, cue neutralization or retrained fallback, and no repair. Use a different dataset or genuinely untouched holdout for final confirmation; keep ETTh1 test out of method selection. If the repair cannot beat those controls without ID damage, frame the contribution as a validated representation/robustness finding under a controlled proxy protocol, with the current limitations stated explicitly. No user-operated Colab step is needed for this completed replication.
+
 ## Full matched study and transfer intervention, seed 42
 
 I ran the single-cell Colab notebook on a Tesla T4 and imported `causaltsf_research_next_seed42_results.zip`. ZIP integrity passed. The manifest confirms commit `2e7466c`, full 20-epoch Stage 1 plus 15-epoch Stage 2 training, replacement proxy, masked OT history, and the 48-step circular protocol. The run verified 48 tests passed and one skipped. All outcomes below are on later ETTh1 validation; the circular distance was selected during development.
@@ -16,7 +40,7 @@ The full seed-42 recoverability probe scored OT MSE 0.098 with proxy only, 0.203
 
 `scripts/diagnose_transfer_interventions.py` is a new CPU replay on the saved current checkpoint. A simple cue first-difference energy detector, calibrated on early ID validation, achieved later-validation AUROC 1.0, 0% ID flags, and 100% inversion flags. A rank-1 forecast-latent projector fitted from *training-only* ID/inversion pairs reduced inversion OT MSE from 0.687 to 0.355, or 0.343 with beta tightening. But always applying projection raised ID OT MSE from 0.189 to 0.326. A raw-gated cue-zero fallback reached inversion OT MSE **0.256** with ID OT MSE **0.189**, outperforming the informed projector in this controlled replay. The detector is trivial for this synthetic inversion, and the projector knows that same shift family through its training pairs; this is not evidence of a general causal self-repair contribution.
 
-**Next decision:** replicate the matched representation result with seed 43 before attributing robustness to PICA or consistency. The Colab notebook is now set to that seed and I can run it through the connected T4 session. Keep the independent ETTh1 test split out of design selection. A final method claim still requires a shift where repair is needed, target signal is recoverable, and the proposed detector and intervention beat simple raw controls across seeds and at least one independent setting.
+**Historical next decision (now completed above):** replicate the matched representation result with seed 43 before attributing robustness to PICA or consistency. A final method claim still requires a shift where repair is needed, target signal is recoverable, and the proposed detector and intervention beat simple raw controls across seeds and at least one independent setting.
 
 ## Recoverability and matched representation study (protocol)
 
