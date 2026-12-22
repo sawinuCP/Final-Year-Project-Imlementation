@@ -1,6 +1,24 @@
 # V2 implementation log and research protocol
 
-## Recoverability and matched representation study (next GPU pilot)
+## Full matched study and transfer intervention, seed 42
+
+I ran the single-cell Colab notebook on a Tesla T4 and imported `causaltsf_research_next_seed42_results.zip`. ZIP integrity passed. The manifest confirms commit `2e7466c`, full 20-epoch Stage 1 plus 15-epoch Stage 2 training, replacement proxy, masked OT history, and the 48-step circular protocol. The run verified 48 tests passed and one skipped. All outcomes below are on later ETTh1 validation; the circular distance was selected during development.
+
+| Matched representation | ID OT MSE | Circular OT MSE | Inversion transfer OT MSE | No-cue OT MSE | ID all-channel MSE |
+|---|---:|---:|---:|---:|---:|
+| Current PICA + consistency | 0.189 | 0.189 | 0.687 | 0.256 | 0.679 |
+| No PICA | 0.240 | 0.243 | 1.341 | 0.574 | 0.490 |
+| No consistency | 1.196 | 0.991 | 2.294 | 1.962 | 1.151 |
+
+The current representation beats both ablations on OT in this seed, and consistency removal makes latent forecasting unstable (final Stage 2 latent loss 15.21 versus 1.43 for current). However, the no-PICA model has better **all-channel** ID MSE than current, so the advantage is target-specific. These matched ablations support testing PICA and consistency across seeds; they do not prove causal separation. The current model remains robust to this circular movement but fails under inversion transfer. Its current ID OT MSE 0.189 is close to the earlier seed-42 checkpoint's 0.186, a useful reproducibility check.
+
+The full seed-42 recoverability probe scored OT MSE 0.098 with proxy only, 0.203 with proxy plus other sensors, 0.868 with other sensors only, 0.490 for a constant-zero forecast, and 0.465 for the early-validation-tuned other-sensor ridge. Other-sensor recovery remains weak under these probes. The inversion proxy still contains target information in a changed form, so its failure is different from a complete outage.
+
+`scripts/diagnose_transfer_interventions.py` is a new CPU replay on the saved current checkpoint. A simple cue first-difference energy detector, calibrated on early ID validation, achieved later-validation AUROC 1.0, 0% ID flags, and 100% inversion flags. A rank-1 forecast-latent projector fitted from *training-only* ID/inversion pairs reduced inversion OT MSE from 0.687 to 0.355, or 0.343 with beta tightening. But always applying projection raised ID OT MSE from 0.189 to 0.326. A raw-gated cue-zero fallback reached inversion OT MSE **0.256** with ID OT MSE **0.189**, outperforming the informed projector in this controlled replay. The detector is trivial for this synthetic inversion, and the projector knows that same shift family through its training pairs; this is not evidence of a general causal self-repair contribution.
+
+**Next decision:** replicate the matched representation result with seed 43 before attributing robustness to PICA or consistency. The Colab notebook is now set to that seed and I can run it through the connected T4 session. Keep the independent ETTh1 test split out of design selection. A final method claim still requires a shift where repair is needed, target signal is recoverable, and the proposed detector and intervention beat simple raw controls across seeds and at least one independent setting.
+
+## Recoverability and matched representation study (protocol)
 
 **Why this step:** the circular seed-42/43 model used the proxy cue, but the live detector stayed off and forced projection damaged forecasts. Zeroing the proxy caused a large error increase, yet removing a sensor may also remove the information required to predict OT. A repair claim needs evidence that other observed signals can recover the target. It also needs evidence that any robustness comes from the proposed representation rather than a simpler encoder.
 
