@@ -1,6 +1,24 @@
 # V2 implementation log and research protocol
 
-## Circular pilot findings and next replication
+## Decision after the second circular-cue GPU run
+
+The seed-43 ZIP passed integrity checking. Its manifest confirms commit `1317434`, a full Tesla T4 run, `sensor_loss=true`, replacement cue, circular shift by 48, and no quick-run cap. The run's verification log reports 46 passed and 1 skipped. This is a second exploratory seed under the same validation-selected shift, not an independent held-out test.
+
+| Later-validation result | Seed 42 | Seed 43 |
+|---|---:|---:|
+| Proposed deterministic ID → shifted OT MSE | 0.18594 → 0.18720 (+0.68%) | 0.22430 → 0.23787 (+6.05%) |
+| Proposed zero-cue OT MSE | 0.33496 (+80.1% from ID) | 0.42268 (+88.4% from ID) |
+| Channel-mixing control ID → shifted OT MSE | 0.21003 → 0.23365 (+11.25%) | 0.26385 → 0.29806 (+12.96%) |
+| Raw MC / `Z_e` monitor AUROC | 0.501 / 0.533 | 0.504 / 0.545 |
+| Live shifted repair rate | 0% | 0% |
+
+Seed 43's forced deterministic beta-only intervention reduced shifted OT MSE from 0.23787 to 0.23152 (2.67%), but the saved projector raised it to 0.36055 (51.6% worse) and the training-shift projector raised it to 0.36844 (54.9% worse). Both projectors also harmed ID windows by more than 60%. The live gate was disabled and made no repairs. This agrees with seed 42's negative projector result. The channel-independent ERM had shifted OT MSE 0.45625, while proposed no-repair was 0.23778; however the latter had all-channel MSE 0.65999 versus ERM 0.59262. The T4 proposed mean latency was about 5 ms per batch in this run, above the blueprint's 2 ms goal, and these measurements are not a rigorous p95 latency benchmark.
+
+**Research conclusion:** the trained model uses the proxy cue but is comparatively tolerant to this circular timing shift. The present monitor does not detect this shift and projection is damaging when forced. We cannot claim circular-shift self-healing, causal disentanglement, or a general OOD solution from these runs. Zeroing the cue is a much larger failure, but it also removes the main available target signal; forecasting cannot be expected to recover missing information without evidence that other channels contain it. The `Z_e` ridge probe contains some future-OT signal, while the separately trained combined route performs poorly and improves when `Z_e` is zeroed. This does not settle whether `Z_e` should be used in a better trained forecaster.
+
+**Next work from the implementation side:** stop repeating this circular protocol. First measure whether target information remains in the other observed channels when the proxy fails, and compare matched-capacity representations (current VIAE, ablations of its constraints, and a simpler encoder) under the same training budget. Then predeclare a small, plausible, recoverable sensor-shift suite and evaluate detector, no-repair model, forced intervention, ID damage, and latency across seeds. If no shift produces both a meaningful proposed-model failure and recoverable target signal, narrow the research contribution to robustness of latent forecasting rather than self-repair. Do not select a shift solely because it maximizes failure on the current validation set or use ETTh1 test to tune it. No additional Colab run is needed until this next experiment is implemented.
+
+## Circular pilot findings and replication setup
 
 The full seed-42 circular replacement-cue run used the T4 and the intended `--cue-mode replace --shift-mode circular_shift --shift-steps 48 --sensor-loss` protocol. The channel-mixing control worsened from 0.2100 ID OT MSE to 0.2337 shifted (+11.25%), while the proposed model without repair changed from 0.1859 to 0.1872 (+0.68%). Calibration selected no live monitor; no repair ran. Forced original and training-shift projectors increased shifted OT error. This run does **not** support a self-healing claim.
 
