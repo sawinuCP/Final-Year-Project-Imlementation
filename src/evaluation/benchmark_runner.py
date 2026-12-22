@@ -134,6 +134,7 @@ class BenchmarkRunner:
             self.checkpoint_dir / "baselines/latent_tsf.pt",
             self.checkpoint_dir / "baselines/irm_patchtst.pt",
             self.checkpoint_dir / "baselines/cross_channel_mlp.pt",
+            self.checkpoint_dir / "training_shift_projector.pt",
         ]
         missing = [str(path) for path in required if not path.exists()]
         if missing:
@@ -216,6 +217,19 @@ class BenchmarkRunner:
             intervention_projector=torch.eye(d_inv, device=self.device),
             tau_ze=tau_ze, monitor_signal=monitor_signal,
         ).to(self.device)
+        shift_record = torch.load(self.checkpoint_dir / "training_shift_projector.pt", map_location=self.device)
+        if shift_record["sensor_loss"] != (os.environ.get("FYP_SENSOR_LOSS", "0") == "1"):
+            raise RuntimeError("Training-shift projector sensor-loss protocol does not match this benchmark run")
+        shift_projector_name = (
+            "CausalTSF-Repair (Shift Projector)"
+            if shift_record["shift_mode"] == os.environ.get("FYP_SHIFT_MODE", "inversion")
+            else "CausalTSF-Repair (Transfer Shift Projector)"
+        )
+        guard_shift_projector = ActiveCausalGuard(
+            viae, forecaster, hypernet, mc_engine, radar,
+            intervention_projector=shift_record["projector"],
+            tau_ze=tau_ze, monitor_signal=monitor_signal,
+        ).to(self.device)
 
         def predict_causal_no_repair(x):
             res = guard_no_repair.forward_stream(x)
@@ -229,6 +243,26 @@ class BenchmarkRunner:
             res = guard_beta_only.forward_stream(x)
             return res["forecast"], res
 
+        def predict_causal_shift_projector(x):
+            res = guard_shift_projector.forward_stream(x)
+            return res["forecast"], res
+
+        def predict_cue_neutralized(x):
+            res = guard_no_repair.forward_stream(x)
+            mask = res["ood_mask"]
+            if mask.any():
+                x_neutral = x[mask].clone()
+                x_neutral[:, :, injector.channel_idx] = 0.0
+                with torch.no_grad():
+                    modulation = hypernet(torch.tensor([[1.0]], device=self.device))
+                    z_neutral = viae.encode(x_neutral, modulation, deterministic=True)[0]
+                    neutral_forecast = viae.decode(forecaster(z_neutral), None)
+                    forecast = res["forecast"].clone()
+                    forecast[mask] = neutral_forecast
+                res["forecast"] = forecast
+                res["repair_applied"] = True
+            return res["forecast"], res
+
         benchmarks = [
             self.evaluate_model("Standard ERM PatchTST", predict_erm, loader, injector, is_ood=False),
             self.evaluate_model("Standard ERM PatchTST", predict_erm, loader, injector, is_ood=True),
@@ -240,6 +274,10 @@ class BenchmarkRunner:
             self.evaluate_model("CausalTSF-Repair (No Repair)", predict_causal_no_repair, loader, injector, is_ood=False),
             self.evaluate_model("CausalTSF-Repair (Beta Only)", predict_causal_beta_only, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (Beta Only)", predict_causal_beta_only, loader, injector, is_ood=False),
+            self.evaluate_model("CausalTSF-Repair (Cue Neutralized)", predict_cue_neutralized, loader, injector, is_ood=True),
+            self.evaluate_model("CausalTSF-Repair (Cue Neutralized)", predict_cue_neutralized, loader, injector, is_ood=False),
+            self.evaluate_model(shift_projector_name, predict_causal_shift_projector, loader, injector, is_ood=True),
+            self.evaluate_model(shift_projector_name, predict_causal_shift_projector, loader, injector, is_ood=False),
             self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=False),
         ]

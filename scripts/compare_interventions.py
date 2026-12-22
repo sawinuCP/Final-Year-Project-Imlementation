@@ -72,6 +72,10 @@ def main():
     shift_projector = NullSpacePatcher().fit_from_interventions(
         torch.cat(forecast_id), torch.cat(forecast_shifted), rank=1
     ).to(device)
+    torch.save({"projector": shift_projector.cpu(),
+                "sensor_loss": os.environ.get("FYP_SENSOR_LOSS", "0") == "1",
+                "shift_mode": os.environ.get("FYP_SHIFT_MODE", "inversion")},
+               args.checkpoint_dir / "training_shift_projector.pt")
 
     dataset = ETTh1Dataset(flag="val")
     start = len(dataset) // 2 + dataset.seq_len + dataset.pred_len

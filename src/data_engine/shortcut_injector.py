@@ -55,6 +55,9 @@ def build_shortcut_injector(
     path = _resolve_config_path(config_path or DEFAULT_SINE_HUM_CONFIG)
     injector = SyntheticShortcutInjector.from_yaml(path)
     injector.mask_target_history = os.environ.get("FYP_SENSOR_LOSS", "0") == "1"
+    injector.shift_mode = os.environ.get("FYP_SHIFT_MODE", "inversion")
+    if injector.shift_mode not in ("inversion", "frequency_only"):
+        raise ValueError("FYP_SHIFT_MODE must be inversion or frequency_only")
     return injector
 
 
@@ -92,6 +95,7 @@ class SyntheticShortcutInjector:
         # OT is the last channel; the injected cue must occupy another channel.
         self.target_idx = -1
         self.mask_target_history = False
+        self.shift_mode = "inversion"
 
     @classmethod
     def from_yaml(cls, config_path: str) -> SyntheticShortcutInjector:
@@ -175,7 +179,8 @@ class SyntheticShortcutInjector:
                 cue = self.amplitude * torch.sin(
                     2.0 * np.pi * shifted_freq * t + (np.pi / 2.0)
                 )
-                shortcut = (-self.correlation_strength * target_signal) + cue
+                sign = -1.0 if self.shift_mode == "inversion" else 1.0
+                shortcut = (sign * self.correlation_strength * target_signal) + cue
 
             x_mod[:, :, self.channel_idx] += shortcut
 

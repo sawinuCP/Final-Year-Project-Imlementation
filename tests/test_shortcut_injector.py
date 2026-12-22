@@ -58,6 +58,14 @@ def test_sensor_loss_hides_ot_after_constructing_cue(clean_batch):
     assert torch.allclose(sensor_loss[..., 0], ordinary[..., 0])
 
 
+def test_frequency_only_shift_keeps_target_sign(clean_batch):
+    injector = SyntheticShortcutInjector("sine_hum", channel_idx=0, amplitude=0.0)
+    injector.shift_mode = "frequency_only"
+    normal = injector.inject_shortcut(clean_batch)
+    shifted = injector.inject_shortcut(clean_batch, is_ood=True)
+    assert torch.allclose(normal, shifted)
+
+
 def test_untouched_channels_remain_clean(clean_batch):
     injector = SyntheticShortcutInjector("sine_hum", channel_idx=2)
     out = injector.inject_shortcut(clean_batch)

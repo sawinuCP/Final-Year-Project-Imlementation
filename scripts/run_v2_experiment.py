@@ -92,6 +92,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--quick", action="store_true", help="One-epoch integration run; not research evidence")
     parser.add_argument("--sensor-loss", action="store_true", help="Hide OT history after constructing the separate-channel cue")
+    parser.add_argument("--shift-mode", choices=("inversion", "frequency_only"), default="inversion")
     parser.add_argument("--run-dir", type=Path, default=None)
     args = parser.parse_args()
 
@@ -102,7 +103,9 @@ def main() -> None:
     env["FYP_SEED"] = str(args.seed)
     env["FYP_CHECKPOINT_DIR"] = str(run_dir / "checkpoints")
     env["FYP_SENSOR_LOSS"] = "1" if args.sensor_loss else "0"
+    env["FYP_SHIFT_MODE"] = args.shift_mode
     os.environ["FYP_SENSOR_LOSS"] = env["FYP_SENSOR_LOSS"]
+    os.environ["FYP_SHIFT_MODE"] = env["FYP_SHIFT_MODE"]
     if args.quick:
         env.update(FYP_STAGE1_EPOCHS="1", FYP_STAGE2_EPOCHS="1",
                    FYP_BASELINE_EPOCHS="1", FYP_BASELINE_AE_EPOCHS="1", FYP_STRESS_EPOCHS="1",
@@ -115,6 +118,7 @@ def main() -> None:
         "seed": args.seed,
         "quick_smoke_only": args.quick,
         "sensor_loss": args.sensor_loss,
+        "shift_mode": args.shift_mode,
         "phase": args.phase,
         "python": platform.python_version(),
         "torch": torch.__version__,
@@ -175,6 +179,9 @@ def main() -> None:
         no_repair = next(row for row in results if row["Model"] == "CausalTSF-Repair (No Repair)" and row["Setting"] == "OOD (Shifted)")
         proposed_id = next(row for row in results if row["Model"] == "CausalTSF-Repair (Proposed)" and row["Setting"] == "In-Distribution")
         beta_only = next(row for row in results if row["Model"] == "CausalTSF-Repair (Beta Only)" and row["Setting"] == "OOD (Shifted)")
+        cue_neutralized = next(row for row in results if row["Model"] == "CausalTSF-Repair (Cue Neutralized)" and row["Setting"] == "OOD (Shifted)")
+        shift_projected = next(row for row in results if "Shift Projector" in row["Model"] and row["Setting"] == "OOD (Shifted)")
+        projector_transfer = "Transfer" in shift_projected["Model"]
         erm_ood = next(row for row in results if row["Model"] == "Standard ERM PatchTST" and row["Setting"] == "OOD (Shifted)")
         erm_id = next(row for row in results if row["Model"] == "Standard ERM PatchTST" and row["Setting"] == "In-Distribution")
         mixing_ood = next(row for row in results if row["Model"] == "Channel-mixing ERM control" and row["Setting"] == "OOD (Shifted)")
@@ -184,6 +191,9 @@ def main() -> None:
             "ood_mse_change_vs_no_repair_percent": 100 * (no_repair["MSE"] - proposed["MSE"]) / no_repair["MSE"],
             "ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - proposed["OT_MSE"]) / no_repair["OT_MSE"],
             "beta_only_ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - beta_only["OT_MSE"]) / no_repair["OT_MSE"],
+            "cue_neutralized_ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - cue_neutralized["OT_MSE"]) / no_repair["OT_MSE"],
+            "shift_projector_ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - shift_projected["OT_MSE"]) / no_repair["OT_MSE"],
+            "shift_projector_transfer": projector_transfer,
             "erm_shift_ot_mse_increase_percent": 100 * (erm_ood["OT_MSE"] - erm_id["OT_MSE"]) / erm_id["OT_MSE"],
             "mixing_erm_shift_ot_mse_increase_percent": 100 * (mixing_ood["OT_MSE"] - mixing_id["OT_MSE"]) / mixing_id["OT_MSE"],
             "ood_flag_rate_percent": proposed["OOD_Flag_Rate"],
