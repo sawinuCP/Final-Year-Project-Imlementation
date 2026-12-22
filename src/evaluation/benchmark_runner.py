@@ -27,6 +27,19 @@ from src.stage3_causal_guard.causal_guardrail import ActiveCausalGuard
 __all__ = ["BenchmarkRunner"]
 
 
+def summarize_monitor_signal(id_scores, shifted_scores, threshold):
+    """Report discrimination and threshold rates even when the live gate is off."""
+    labels = [0] * len(id_scores) + [1] * len(shifted_scores)
+    result = binary_detection_metrics(labels, id_scores + shifted_scores)
+    result["id_windows"] = len(id_scores)
+    result["shifted_windows"] = len(shifted_scores)
+    result["threshold"] = threshold
+    if threshold is not None:
+        result["id_above_threshold_percent"] = 100 * float(np.mean(np.asarray(id_scores) > threshold))
+        result["shifted_above_threshold_percent"] = 100 * float(np.mean(np.asarray(shifted_scores) > threshold))
+    return result
+
+
 class BenchmarkRunner:
     def __init__(self, config_path: str = "configs/data/etth1.yaml", device: str = None, split: str = "val"):
         if split not in ("val", "test"):
@@ -64,6 +77,7 @@ class BenchmarkRunner:
         latencies = []
         repair_triggers, ood_flags, total_windows = 0, 0, 0
         monitor_scores = []
+        mc_scores, ze_scores = [], []
         squared_error_sum, absolute_error_sum, element_count = 0.0, 0.0, 0
         ot_squared_error_sum, ot_absolute_error_sum, ot_count = 0.0, 0.0, 0
 
@@ -94,6 +108,9 @@ class BenchmarkRunner:
                 if res_dict.get("repair_applied", False):
                     repair_triggers += int(flag_mask.sum().item())
             signal = res_dict.get("monitor_signal")
+            if "sample_mean_variance" in res_dict and "ze_energy_per_window" in res_dict:
+                mc_scores.extend(res_dict["sample_mean_variance"].detach().cpu().tolist())
+                ze_scores.extend(res_dict["ze_energy_per_window"].detach().cpu().tolist())
             if signal in ("mc", "ze", "none"):
                 if signal == "mc":
                     scores = res_dict["sample_mean_variance"]
@@ -124,6 +141,8 @@ class BenchmarkRunner:
             "OOD_Flag_Rate": float(ood_flags / max(1, total_windows)) * 100.0,
             "Repair_Trigger_Rate": float(repair_triggers / max(1, total_windows)) * 100.0,
             "_monitor_scores": monitor_scores,
+            "_mc_scores": mc_scores,
+            "_ze_scores": ze_scores,
         }
 
     def run_full_comparative_benchmark(self, output_file: str = "benchmark_results.json"):
@@ -355,15 +374,21 @@ class BenchmarkRunner:
             "selected_signal": monitor_signal,
             "id_windows": len(id_scores),
             "shifted_windows": len(ood_scores),
-            **binary_detection_metrics(labels, scores),
+            "selected_signal_metrics": binary_detection_metrics(labels, scores) if monitor_signal != "none" else None,
+            "candidate_scores": {
+                "mc": summarize_monitor_signal(proposed_id["_mc_scores"], proposed_ood["_mc_scores"], tau_base),
+                "ze": summarize_monitor_signal(proposed_id["_ze_scores"], proposed_ood["_ze_scores"], tau_ze),
+            },
             "false_alarm_rate_percent": proposed_id["OOD_Flag_Rate"],
             "shift_detection_rate_percent": proposed_ood["OOD_Flag_Rate"],
-            "note": "Paired synthetic ID/shifted windows. Validation is exploratory; it is not causal ground truth.",
+            "note": "Candidate AUROC/AUPRC use raw scores even if the live gate is disabled. Threshold rates are offline diagnostics, not live alarms. MC scores may use more passes for escalated windows. Paired synthetic validation is exploratory, not causal ground truth.",
         }
         monitor_file = Path(output_file).with_name(Path(output_file).stem.replace("_results", "_monitor_metrics") + ".json")
         monitor_file.write_text(json.dumps(monitor_metrics, indent=2), encoding="utf-8")
         for row in benchmarks:
             row.pop("_monitor_scores")
+            row.pop("_mc_scores")
+            row.pop("_ze_scores")
 
         print("\n" + "=" * 90)
         print(f"{'Framework / Baseline':<32} | {'Setting':<16} | {'MSE':<7} | {'MAE':<7} | {'Latency':<7} | {'OOD flag %':<10}")

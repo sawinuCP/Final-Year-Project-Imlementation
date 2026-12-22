@@ -1,6 +1,16 @@
 # V2 implementation log and research protocol
 
-## Circular replacement-cue pilot (next GPU experiment)
+## Circular pilot findings and next replication
+
+The full seed-42 circular replacement-cue run used the T4 and the intended `--cue-mode replace --shift-mode circular_shift --shift-steps 48 --sensor-loss` protocol. The channel-mixing control worsened from 0.2100 ID OT MSE to 0.2337 shifted (+11.25%), while the proposed model without repair changed from 0.1859 to 0.1872 (+0.68%). Calibration selected no live monitor; no repair ran. Forced original and training-shift projectors increased shifted OT error. This run does **not** support a self-healing claim.
+
+**Previous diagnostic:** when calibration disabled the live gate, `val_monitor_metrics.json` reported AUROC 0.5 from a manufactured zero score. This described the inactive gate, but hid the candidate detectors. **Current diagnostic:** the benchmark reports raw MC and `Z_e` score AUROC/AUPRC and offline threshold rates even when the gate is disabled. A separate `scripts/diagnose_monitor_scores.py` always uses ten MC passes so candidate discrimination can be compared without gate-dependent extra passes. On the saved seed-42 checkpoint, later-validation MC AUROC was 0.501 and `Z_e` AUROC was 0.533, both weak. The live gate remains off. Offline `Z_e` threshold exceedance was 14.4% ID and 18.3% shifted; these are not live alarms.
+
+**Previous cue check:** a low shifted OT error could mean either useful robustness or that the model did not use the cue at all. **Current cue check:** `scripts/diagnose_cue_dependence.py` compares the same checkpoint, later-validation windows and future targets with the ID cue, circularly shifted cue and zero cue. The proposed deterministic forecast scored OT MSE 0.18594 ID, 0.18720 shifted (+0.68%), and 0.33496 with the cue set to zero (+80.1%). Its OT forecast changed with RMS 0.089 under the shift and 0.350 under cue removal. The channel-mixing control scored 0.21003 ID, 0.23365 shifted (+11.25%), and 0.46558 with no cue (+121.7%). Thus the proposed model **uses** the proxy but tolerates this particular temporal movement better than the mixing control. A zero cue is an absent-sensor intervention, not a trained missing-sensor input. This evidence does not identify a causal invariant representation.
+
+These diagnostics run automatically under `--phase all`; `--phase cue-diagnostic` runs them from existing checkpoints. The Colab notebook is now set to seed 43 with the same protocol and includes both JSON artifacts. This is an exploratory replication because the 48-step shift was picked after examining validation. If seed 43 repeats the pattern, the next method decision is whether to study this as a robustness result or design and predeclare a different sensor disruption where the proposed model actually fails. Do not describe projection as effective on this circular protocol.
+
+## Circular replacement-cue pilot (design record)
 
 `--cue-mode replace --shift-mode circular_shift --shift-steps 48 --sensor-loss` starts a new training protocol. The ID proxy cue replaces HUFL and is built from observed OT history; the model's OT history is then masked. OOD circularly shifts that cue by 48 steps. Each window's cue values, energy and circular first-difference energy are preserved exactly, while time alignment changes. No future target enters the cue. This is a synthetic proxy-sensor scenario, not a claim about a real missing OT sensor.
 
