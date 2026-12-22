@@ -211,6 +211,11 @@ class BenchmarkRunner:
         ).to(self.device)
         guard_no_repair = ActiveCausalGuard(viae, forecaster, hypernet, mc_engine, radar,
                                            tau_ze=tau_ze, monitor_signal=monitor_signal).to(self.device)
+        guard_beta_only = ActiveCausalGuard(
+            viae, forecaster, hypernet, mc_engine, radar,
+            intervention_projector=torch.eye(d_inv, device=self.device),
+            tau_ze=tau_ze, monitor_signal=monitor_signal,
+        ).to(self.device)
 
         def predict_causal_no_repair(x):
             res = guard_no_repair.forward_stream(x)
@@ -218,6 +223,10 @@ class BenchmarkRunner:
 
         def predict_causal_full(x):
             res = guard.forward_stream(x)
+            return res["forecast"], res
+
+        def predict_causal_beta_only(x):
+            res = guard_beta_only.forward_stream(x)
             return res["forecast"], res
 
         benchmarks = [
@@ -229,6 +238,8 @@ class BenchmarkRunner:
             self.evaluate_model("IRMv1-PatchTST baseline", predict_irm, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (No Repair)", predict_causal_no_repair, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (No Repair)", predict_causal_no_repair, loader, injector, is_ood=False),
+            self.evaluate_model("CausalTSF-Repair (Beta Only)", predict_causal_beta_only, loader, injector, is_ood=True),
+            self.evaluate_model("CausalTSF-Repair (Beta Only)", predict_causal_beta_only, loader, injector, is_ood=False),
             self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=False),
         ]

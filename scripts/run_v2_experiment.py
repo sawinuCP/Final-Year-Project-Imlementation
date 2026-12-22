@@ -91,6 +91,7 @@ def main() -> None:
     parser.add_argument("--phase", choices=("verify", "diagnose", "stress", "train", "routes", "interventions", "benchmark", "final-test", "all"), default="all")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--quick", action="store_true", help="One-epoch integration run; not research evidence")
+    parser.add_argument("--sensor-loss", action="store_true", help="Hide OT history after constructing the separate-channel cue")
     parser.add_argument("--run-dir", type=Path, default=None)
     args = parser.parse_args()
 
@@ -100,6 +101,8 @@ def main() -> None:
     env = os.environ.copy()
     env["FYP_SEED"] = str(args.seed)
     env["FYP_CHECKPOINT_DIR"] = str(run_dir / "checkpoints")
+    env["FYP_SENSOR_LOSS"] = "1" if args.sensor_loss else "0"
+    os.environ["FYP_SENSOR_LOSS"] = env["FYP_SENSOR_LOSS"]
     if args.quick:
         env.update(FYP_STAGE1_EPOCHS="1", FYP_STAGE2_EPOCHS="1",
                    FYP_BASELINE_EPOCHS="1", FYP_BASELINE_AE_EPOCHS="1", FYP_STRESS_EPOCHS="1",
@@ -111,6 +114,7 @@ def main() -> None:
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "seed": args.seed,
         "quick_smoke_only": args.quick,
+        "sensor_loss": args.sensor_loss,
         "phase": args.phase,
         "python": platform.python_version(),
         "torch": torch.__version__,
@@ -170,6 +174,7 @@ def main() -> None:
         proposed = next(row for row in results if row["Model"] == "CausalTSF-Repair (Proposed)" and row["Setting"] == "OOD (Shifted)")
         no_repair = next(row for row in results if row["Model"] == "CausalTSF-Repair (No Repair)" and row["Setting"] == "OOD (Shifted)")
         proposed_id = next(row for row in results if row["Model"] == "CausalTSF-Repair (Proposed)" and row["Setting"] == "In-Distribution")
+        beta_only = next(row for row in results if row["Model"] == "CausalTSF-Repair (Beta Only)" and row["Setting"] == "OOD (Shifted)")
         erm_ood = next(row for row in results if row["Model"] == "Standard ERM PatchTST" and row["Setting"] == "OOD (Shifted)")
         erm_id = next(row for row in results if row["Model"] == "Standard ERM PatchTST" and row["Setting"] == "In-Distribution")
         mixing_ood = next(row for row in results if row["Model"] == "Channel-mixing ERM control" and row["Setting"] == "OOD (Shifted)")
@@ -178,6 +183,7 @@ def main() -> None:
             "smoke_only": args.quick,
             "ood_mse_change_vs_no_repair_percent": 100 * (no_repair["MSE"] - proposed["MSE"]) / no_repair["MSE"],
             "ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - proposed["OT_MSE"]) / no_repair["OT_MSE"],
+            "beta_only_ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - beta_only["OT_MSE"]) / no_repair["OT_MSE"],
             "erm_shift_ot_mse_increase_percent": 100 * (erm_ood["OT_MSE"] - erm_id["OT_MSE"]) / erm_id["OT_MSE"],
             "mixing_erm_shift_ot_mse_increase_percent": 100 * (mixing_ood["OT_MSE"] - mixing_id["OT_MSE"]) / mixing_id["OT_MSE"],
             "ood_flag_rate_percent": proposed["OOD_Flag_Rate"],

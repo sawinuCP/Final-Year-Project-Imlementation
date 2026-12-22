@@ -49,6 +49,15 @@ def test_shortcut_must_not_overwrite_ot(clean_batch):
         SyntheticShortcutInjector("sine_hum", channel_idx=-1).inject_shortcut(clean_batch)
 
 
+def test_sensor_loss_hides_ot_after_constructing_cue(clean_batch):
+    injector = SyntheticShortcutInjector("sine_hum", channel_idx=0)
+    ordinary = injector.inject_shortcut(clean_batch)
+    injector.mask_target_history = True
+    sensor_loss = injector.inject_shortcut(clean_batch)
+    assert torch.count_nonzero(sensor_loss[..., -1]) == 0
+    assert torch.allclose(sensor_loss[..., 0], ordinary[..., 0])
+
+
 def test_untouched_channels_remain_clean(clean_batch):
     injector = SyntheticShortcutInjector("sine_hum", channel_idx=2)
     out = injector.inject_shortcut(clean_batch)

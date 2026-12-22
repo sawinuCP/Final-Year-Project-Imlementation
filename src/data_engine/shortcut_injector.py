@@ -53,7 +53,9 @@ def build_shortcut_injector(
 ) -> SyntheticShortcutInjector:
     """Load the active shortcut injector from YAML (project-relative path)."""
     path = _resolve_config_path(config_path or DEFAULT_SINE_HUM_CONFIG)
-    return SyntheticShortcutInjector.from_yaml(path)
+    injector = SyntheticShortcutInjector.from_yaml(path)
+    injector.mask_target_history = os.environ.get("FYP_SENSOR_LOSS", "0") == "1"
+    return injector
 
 
 class SyntheticShortcutInjector:
@@ -89,6 +91,7 @@ class SyntheticShortcutInjector:
         )
         # OT is the last channel; the injected cue must occupy another channel.
         self.target_idx = -1
+        self.mask_target_history = False
 
     @classmethod
     def from_yaml(cls, config_path: str) -> SyntheticShortcutInjector:
@@ -186,6 +189,8 @@ class SyntheticShortcutInjector:
         else:
             raise ValueError(f"Unknown shortcut_type: {self.shortcut_type}")
 
+        if self.mask_target_history:
+            x_mod[:, :, self.target_idx] = 0.0
         return x_mod
 
 
