@@ -2,6 +2,16 @@
 
 ## Follow-up experiment after the first full Colab run
 
+### Paired intervention ablation on the second Colab checkpoint
+
+`scripts/compare_interventions.py` compares the same later-validation windows with beta tightening alone, the saved projector alone, both together, and a direction fitted from **training-only** ID-versus-shifted forecast pairs. It reports OT MSE and the share of windows improved or worsened. The training-shift direction is an informed upper bound on direction selection, not a causal oracle or a deployable detector. The script runs in `--phase all` or `--phase interventions` with existing checkpoints.
+
+On the full `27439d6` checkpoint imported from the second Colab ZIP, shifted OT MSE was 0.2532 without intervention. Beta alone reduced it to 0.2360 (6.8% improvement; 77.3% of windows improved). The saved projection alone raised it to 0.3156 (24.6% worse), and beta plus saved projection raised it to 0.2896 (14.4% worse). Even the training-shift direction raised shifted OT MSE to 0.3271 when projected alone. On normal windows, beta alone improved OT MSE by 4.7%, but both projectors damaged it substantially. These are deterministic paired ablations, not the stochastic MC guard's exact runtime behavior. They isolate the projection as the immediate problem and do not justify a claim of causal repair.
+
+The separate-channel cue also failed to establish a shortcut failure in the channel-mixing control: shifted OT MSE changed from 0.2069 to 0.2023 (2.2% better). Therefore the next research design should establish a meaningful, measurable shortcut failure before optimizing repair. The model's own shifted OT error rose, but that alone is insufficient to show a general shortcut-learning gap.
+
+`scripts/probe_shortcut_stress.py` is a separate **sensor-loss preflight**. It builds the cue from observed OT history, then masks that OT history from the model's input. The future target is never used in cue construction. A channel-mixing ERM model trained on this ID setting scored later-validation OT MSE 0.205 with the ID cue, 0.414 without the cue, and 1.241 after cue inversion: a 506% shifted increase. This establishes that the controlled scenario can induce cue reliance for this baseline, but it does **not** show that the proposed framework repairs it. It is a synthetic sensor-loss claim, not a natural distribution-shift claim. Run it alone with `--phase stress`; it also runs in `--phase all`.
+
 The first full T4 run (`v2_seed_42`, commit `71924fa`) completed, but later validation detection was near chance (AUROC 0.507; 1.9% shifted versus 2.0% normal windows flagged). Repair slightly increased shifted MSE (0.670380 to 0.670446), while standard ERM scored 0.472109. The combined latent route helped all-channel MSE but hurt OT MSE under shift. These are negative findings for the current hypothesis, not a reason to hide the run or delete `Z_e`.
 
 The next experiment changes the *question's measurement* before trying more complex repairs:

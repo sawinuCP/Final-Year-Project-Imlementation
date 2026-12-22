@@ -88,7 +88,7 @@ def diagnose_shortcut(run_dir: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Reproducible v2 experiment entry point")
-    parser.add_argument("--phase", choices=("verify", "diagnose", "train", "routes", "benchmark", "final-test", "all"), default="all")
+    parser.add_argument("--phase", choices=("verify", "diagnose", "stress", "train", "routes", "interventions", "benchmark", "final-test", "all"), default="all")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--quick", action="store_true", help="One-epoch integration run; not research evidence")
     parser.add_argument("--run-dir", type=Path, default=None)
@@ -102,7 +102,7 @@ def main() -> None:
     env["FYP_CHECKPOINT_DIR"] = str(run_dir / "checkpoints")
     if args.quick:
         env.update(FYP_STAGE1_EPOCHS="1", FYP_STAGE2_EPOCHS="1",
-                   FYP_BASELINE_EPOCHS="1", FYP_BASELINE_AE_EPOCHS="1",
+                   FYP_BASELINE_EPOCHS="1", FYP_BASELINE_AE_EPOCHS="1", FYP_STRESS_EPOCHS="1",
                    FYP_MAX_BATCHES="2")
 
     import torch
@@ -133,6 +133,10 @@ def main() -> None:
             None if args.phase == "verify" else run_dir / "verify.log")
     if args.phase in ("diagnose", "train", "all"):
         diagnose_shortcut(run_dir)
+    if args.phase in ("stress", "all"):
+        run([sys.executable, "scripts/probe_shortcut_stress.py",
+             "--output", str(run_dir / "shortcut_stress_preflight.json")],
+            env, run_dir / "shortcut_stress_preflight.log")
     if args.phase in ("train", "all"):
         for script in ("train_stage1.py", "train_stage2.py", "train_baselines.py"):
             run([sys.executable, f"scripts/{script}"], env, run_dir / f"{script}.log")
@@ -149,6 +153,11 @@ def main() -> None:
              "--checkpoint-dir", env["FYP_CHECKPOINT_DIR"],
              "--output", str(run_dir / "forecast_route_comparison.json")],
             env, run_dir / "forecast_route_comparison.log")
+    if args.phase in ("interventions", "all"):
+        run([sys.executable, "scripts/compare_interventions.py",
+             "--checkpoint-dir", env["FYP_CHECKPOINT_DIR"],
+             "--output", str(run_dir / "intervention_comparison.json")],
+            env, run_dir / "intervention_comparison.log")
     if args.phase in ("benchmark", "final-test", "all"):
         from src.evaluation.benchmark_runner import BenchmarkRunner
 
