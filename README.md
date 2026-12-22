@@ -2,7 +2,8 @@
 
 > **V2 research status:** This branch contains a controlled ETTh1 experiment
 > pipeline, not a validated self-healing forecasting result. Start with the
-> [V2 implementation log](docs/V2_IMPLEMENTATION_LOG.md) and
+> [V2 implementation log](docs/V2_IMPLEMENTATION_LOG.md),
+> [current research status](docs/RESEARCH_STATUS_AND_REMAINING_WORK.md), and
 > [research audit](reports/FYP_RESEARCH_AND_IMPLEMENTATION_AUDIT.md). Run
 > `python scripts/run_v2_experiment.py --phase all --quick` for an integration
 > check or use [the one-cell Colab notebook](notebooks/Run_CausalTSF_v2_Colab.ipynb)

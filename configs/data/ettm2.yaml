@@ -1,0 +1,11 @@
+data:
+  name: ETTm2
+  data_url: https://raw.githubusercontent.com/zhouhaoyi/ETDataset/main/ETT-small/ETTm2.csv
+  raw_path: data/raw/ETTm2.csv
+  target_col: OT
+  seq_len: 96
+  pred_len: 96
+  features: M
+  split_policy: ett_minute_standard  # 34,560 / 11,520 / 11,520 chronological rows
+  batch_size: 32
+  num_workers: 0

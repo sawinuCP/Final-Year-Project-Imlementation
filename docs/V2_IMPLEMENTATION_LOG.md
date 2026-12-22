@@ -1,5 +1,22 @@
 # V2 implementation log and research protocol
 
+## Independent ETTm2 feasibility gate
+
+**Previous way:** the ETTh1 replacement-proxy task masked OT history, and other observed channels predicted future OT poorly. The sensor-loss repair hypothesis therefore lacked a recoverable target. The previous fault screen used the same ETTh1 model and did not solve this information problem.
+
+**Current way:** I added a quarter-hour ETT split (`34,560 / 11,520 / 11,520` rows) and [ETTm2 configuration](../configs/data/ettm2.yaml). `scripts/screen_ettm2_feasibility.py` downloads the official second-station CSV when needed, fits train-only scaling, and trains three simple ridge forecasters: all history, target history only, and other sensors only. It uses 96 history steps, a 96-step horizon, and the most recent 24 input steps for ridge features. The first quarter of validation selects regularization; later validation, after a lookback-plus-horizon gap, measures the fixed screen. It never reads ETTm2 test data. The data hash is `db973ca252c6410a30d0469b13d696cf919648d0f3fd588c60f03fdbdbadd1fd`. The CSV and JSON outputs are Git-ignored. A local network restriction required downloading the public CSV in Chrome and copying it into `data/raw/`; the script's normal Colab/network path remains available.
+
+The gate set before these runs required (a) other-sensor MSE at most 80% of constant-zero MSE, and (b) zeroing target history to increase the all-input model's MSE by at least 25%. Both targets met **damage** but failed **recoverability**:
+
+| ETTm2 96-step target | All-input ID MSE | All-input target-outage MSE | Other-sensor-only MSE | Constant-zero MSE | Gate |
+|---|---:|---:|---:|---:|---|
+| OT | 0.128 | 0.396 | 0.897 | 0.404 | Fail: other sensors worse than constant |
+| HUFL | 0.193 | 0.682 | 1.243 | 1.078 | Fail: other sensors worse than constant |
+
+HUFL was a *secondary exploratory check* after observing strong HUFL/HULL correlation (0.813) in **training** data. Its failure shows that pairwise contemporaneous correlation did not guarantee a useful 96-step recovery forecast. This is a ridge-model screen, not a theorem that no deep model could recover these targets. It gives no basis to spend GPU time on the current complete-outage task. The only confirmed cross-dataset result here is a negative feasibility finding; ETTm2 has **not** been used to validate CausalTSF-Repair itself.
+
+**Next decision:** move to a benchmark with documented redundant measurements or construct a controlled multivariate data-generating process with a known recoverable target and shortcut mechanism. First verify the task with simple forecasting controls using training/validation only, then freeze the protocol and run the proposed method. Keep the ETTm2 test split untouched and do not claim these screening numbers as final model performance.
+
 ## Fixed recoverable sensor-fault screen, seeds 42 and 43
 
 **Previous way:** the most damaging shift inverted the synthetic proxy cue. A simple raw statistic detected it perfectly, and removing the cue beat the informed latent projector. Complete proxy loss was poorly recoverable from other ETTh1 channels. Neither situation gave a convincing test of distinctive self-repair.

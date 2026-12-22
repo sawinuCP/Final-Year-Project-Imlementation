@@ -1,6 +1,6 @@
 # Research status and remaining work
 
-Updated after the two-seed representation study and fixed sensor-fault screen. This page distinguishes working software from demonstrated research results. The detailed numbers and changes are in [V2 implementation log](V2_IMPLEMENTATION_LOG.md).
+Updated after the two-seed representation study, fixed sensor-fault screen, and independent ETTm2 feasibility pilot. This page distinguishes working software from demonstrated research results. The detailed numbers and changes are in [V2 implementation log](V2_IMPLEMENTATION_LOG.md).
 
 ## Where we are
 
@@ -10,11 +10,13 @@ The strongest repeatable observation is that the consistency term is needed for 
 
 The current repair claim is **not supported**. The inversion-trained projector can improve the inversion it was fitted for, but a simple raw detector and cue-zero fallback do better. The projector damages normal forecasts and fails to transfer to the newly screened gain, offset and lag faults. The current MC-based monitor also failed on the circular shift. None of these experiments demonstrates general OOD detection, safe causal repair, calibrated probabilistic forecasts, or the latency targets in the slides.
 
+The independent ETTm2 **data feasibility** pilot is complete. Losing target history made simple forecasts much worse, but the remaining channels alone were weaker than a constant forecast for both OT and an exploratory HUFL target at the 96-step horizon. ETTm2 therefore failed the pre-set recoverability gate for this outage task. No CausalTSF-Repair model was trained or validated on ETTm2, and its test split remains untouched.
+
 ## What remains, in order
 
 | Milestone | Concrete deliverable | Current state |
 |---|---|---|
-| 1. Valid research task | A written sensor-failure protocol with a useful training shortcut, a meaningful failure at deployment, and enough target information left to recover; fixed before evaluation | **Open.** Current inversion is easy for a raw detector; full proxy loss is poorly recoverable; gain/offset/short lag do not create a strong repair case. |
+| 1. Valid research task | A written sensor-failure protocol with a useful training shortcut, a meaningful failure at deployment, and enough target information left to recover; fixed before evaluation | **Open.** Current inversion is easy for a raw detector; full proxy loss is poorly recoverable on ETTh1 and in the ETTm2 ridge pilot; gain/offset/short lag do not create a strong repair case. |
 | 2. Reproducible comparison | Same splits, inputs, training/tuning budget and several seeds for proposed model, no repair, raw detector/fallback, simple forecast baselines, and justified literature baselines | **Partial.** Two matched representation seeds and some local controls exist; faithful FOIL/LatentTSF and an independent dataset do not. |
 | 3. Mechanism evidence | Test what information is in `Z_inv` and `Z_e`, whether shortcut information leaks, and whether a detected fault can be removed without deleting target signal | **Partial.** Latent scale and route probes exist; causal identification and safe cross-fault repair are unproved. |
 | 4. Full evaluation | Independent holdout/dataset, MSE and MAE on target and all channels, detection AUROC/false alarms, ID damage, ablations, uncertainty over seeds, and synchronized GPU latency | **Open.** Current numbers are exploratory ETTh1 validation; no final confirmatory test or substantiated 2 ms claim. |

@@ -10,9 +10,9 @@ Responsibilities (spec Phase 1, task 2):
     * Standard scalar normalization fitted STRICTLY on the training split:
           X_norm = (X - mu_train) / sigma_train
       (zero-variance channels are guarded by std -> 1.0)
-    * Fixed ETTh1 benchmark borders: 12 months train / 4 months validation /
-      4 months test (30-day months, 14,400 rows used). Optional ratio mode is
-      available for non-ETT data and must be reported separately.
+    * Fixed ETT benchmark borders: 12/4/4 months, with 14,400 hourly or
+      57,600 quarter-hourly rows used. Optional ratio mode is available for
+      other data and must be reported separately.
     * Per-window ``domain_id`` (0/1) for domain-stratified FOIL residual alignment.
 
 Numerics: windows are materialized as float32 tensors (full FP32 mandate).
@@ -58,7 +58,7 @@ class StandardScaler:
 
 class ETTh1Dataset(Dataset):
     """
-    Standard ETTh1 Dataset Loader.
+    ETT-format CSV loader (historical class name retained for compatibility).
     Supports:
       - features='M' : Multivariate inputs [L, D] -> Multivariate targets [H, D]
       - features='MS': Multivariate inputs [L, D] -> Univariate target (e.g. OT) [H, 1]
@@ -114,13 +114,13 @@ class ETTh1Dataset(Dataset):
 
         if os.path.isfile(self.root_path):
             print(
-                f"ETTh1 CSV at {self.root_path} is empty or invalid; "
+                f"ETT CSV at {self.root_path} is empty or invalid; "
                 "removing and re-fetching..."
             )
             os.remove(self.root_path)
 
         if self.data_url:
-            print(f"Downloading ETTh1 dataset from {self.data_url}...")
+            print(f"Downloading ETT dataset from {self.data_url}...")
             response = requests.get(self.data_url, timeout=120)
             response.raise_for_status()
             content = response.content
@@ -145,6 +145,13 @@ class ETTh1Dataset(Dataset):
             num_train, num_vali, num_test = 12 * 30 * 24, 4 * 30 * 24, 4 * 30 * 24
             if len(df_raw) < num_train + num_vali + num_test:
                 raise ValueError("ETT standard split requires at least 14,400 rows")
+            used_rows = num_train + num_vali + num_test
+        elif self.split_policy == "ett_minute_standard":
+            num_train, num_vali, num_test = (12 * 30 * 24 * 4,
+                                            4 * 30 * 24 * 4,
+                                            4 * 30 * 24 * 4)
+            if len(df_raw) < num_train + num_vali + num_test:
+                raise ValueError("ETT minute standard split requires at least 57,600 rows")
             used_rows = num_train + num_vali + num_test
         elif self.split_policy == "ratio":
             used_rows = len(df_raw)
