@@ -56,8 +56,8 @@ def build_shortcut_injector(
     injector = SyntheticShortcutInjector.from_yaml(path)
     injector.mask_target_history = os.environ.get("FYP_SENSOR_LOSS", "0") == "1"
     injector.shift_mode = os.environ.get("FYP_SHIFT_MODE", "inversion")
-    if injector.shift_mode not in ("inversion", "frequency_only"):
-        raise ValueError("FYP_SHIFT_MODE must be inversion or frequency_only")
+    if injector.shift_mode not in ("inversion", "frequency_only", "lagged_inversion"):
+        raise ValueError("FYP_SHIFT_MODE must be inversion, frequency_only, or lagged_inversion")
     return injector
 
 
@@ -179,8 +179,15 @@ class SyntheticShortcutInjector:
                 cue = self.amplitude * torch.sin(
                     2.0 * np.pi * shifted_freq * t + (np.pi / 2.0)
                 )
-                sign = -1.0 if self.shift_mode == "inversion" else 1.0
-                shortcut = (sign * self.correlation_strength * target_signal) + cue
+                if self.shift_mode == "lagged_inversion":
+                    # A distinct temporal failure: invert a 24-step-old cue.
+                    lag = min(24, seq_len - 1)
+                    delayed = torch.cat((target_signal[:, :1].expand(-1, lag),
+                                         target_signal[:, :-lag]), dim=1) if lag else target_signal
+                    shortcut = -self.correlation_strength * delayed + cue
+                else:
+                    sign = -1.0 if self.shift_mode == "inversion" else 1.0
+                    shortcut = (sign * self.correlation_strength * target_signal) + cue
 
             x_mod[:, :, self.channel_idx] += shortcut
 

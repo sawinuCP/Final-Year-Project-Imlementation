@@ -263,6 +263,56 @@ class BenchmarkRunner:
                 res["repair_applied"] = True
             return res["forecast"], res
 
+        def predict_robust_ot_fallback(x):
+            res = guard_no_repair.forward_stream(x)
+            mask = res["ood_mask"]
+            if mask.any():
+                with torch.no_grad():
+                    fallback_ot = erm_model(x[mask])[..., -1]
+                    forecast = res["forecast"].clone()
+                    forecast[mask, :, -1] = fallback_ot
+                res["forecast"] = forecast
+                res["repair_applied"] = True
+            return res["forecast"], res
+
+        raw_detector_path = self.checkpoint_dir.parent / "raw_detector_comparison.json"
+        if raw_detector_path.exists():
+            raw_detector = json.loads(raw_detector_path.read_text(encoding="utf-8"))
+            if raw_detector["sensor_loss"] != (os.environ.get("FYP_SENSOR_LOSS", "0") == "1") or raw_detector["shift_mode"] != os.environ.get("FYP_SHIFT_MODE", "inversion"):
+                raise RuntimeError("Raw detector calibration protocol does not match benchmark")
+            raw_score_name = raw_detector["selected_on_separate_validation_segment"]
+            raw_cutoff = raw_detector["scores"][raw_score_name]["id_95th_threshold"]
+
+            def raw_detector_mask(x):
+                cue = x[..., injector.channel_idx]
+                raw_score = (cue[:, 1:] - cue[:, :-1]).square().mean(dim=1) if raw_score_name == "cue_difference_energy" else cue.square().mean(dim=1)
+                return raw_score > raw_cutoff
+
+            def predict_raw_detector_fallback(x):
+                mask = raw_detector_mask(x)
+                with torch.no_grad():
+                    modulation = hypernet(torch.tensor([[1.0]], device=self.device))
+                    z = viae.encode(x, modulation, deterministic=True)[0]
+                    forecast = viae.decode(forecaster(z), None)
+                    if mask.any():
+                        forecast = forecast.clone()
+                        forecast[mask, :, -1] = erm_model(x[mask])[..., -1]
+                return forecast, {"ood_mask": mask, "repair_applied": bool(mask.any().item())}
+
+            def predict_raw_detector_shift_projector(x):
+                mask = raw_detector_mask(x)
+                with torch.no_grad():
+                    modulation = hypernet(torch.tensor([[1.0]], device=self.device))
+                    z = viae.encode(x, modulation, deterministic=True)[0]
+                    latent_forecast = forecaster(z)
+                    if mask.any():
+                        tight_modulation = hypernet(torch.tensor([[10.0]], device=self.device))
+                        tight_z = viae.encode(x[mask], tight_modulation, deterministic=True)[0]
+                        latent_forecast = latent_forecast.clone()
+                        latent_forecast[mask] = forecaster(tight_z) @ shift_record["projector"]
+                    forecast = viae.decode(latent_forecast, None)
+                return forecast, {"ood_mask": mask, "repair_applied": bool(mask.any().item())}
+
         benchmarks = [
             self.evaluate_model("Standard ERM PatchTST", predict_erm, loader, injector, is_ood=False),
             self.evaluate_model("Standard ERM PatchTST", predict_erm, loader, injector, is_ood=True),
@@ -276,11 +326,20 @@ class BenchmarkRunner:
             self.evaluate_model("CausalTSF-Repair (Beta Only)", predict_causal_beta_only, loader, injector, is_ood=False),
             self.evaluate_model("CausalTSF-Repair (Cue Neutralized)", predict_cue_neutralized, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (Cue Neutralized)", predict_cue_neutralized, loader, injector, is_ood=False),
+            self.evaluate_model("CausalTSF-Repair (Robust OT Fallback)", predict_robust_ot_fallback, loader, injector, is_ood=True),
+            self.evaluate_model("CausalTSF-Repair (Robust OT Fallback)", predict_robust_ot_fallback, loader, injector, is_ood=False),
             self.evaluate_model(shift_projector_name, predict_causal_shift_projector, loader, injector, is_ood=True),
             self.evaluate_model(shift_projector_name, predict_causal_shift_projector, loader, injector, is_ood=False),
             self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=True),
             self.evaluate_model("CausalTSF-Repair (Proposed)", predict_causal_full, loader, injector, is_ood=False),
         ]
+        if raw_detector_path.exists():
+            benchmarks.extend([
+                self.evaluate_model("Raw Detector + Robust OT Fallback", predict_raw_detector_fallback, loader, injector, is_ood=True),
+                self.evaluate_model("Raw Detector + Robust OT Fallback", predict_raw_detector_fallback, loader, injector, is_ood=False),
+                self.evaluate_model("Raw Detector + Shift Projector", predict_raw_detector_shift_projector, loader, injector, is_ood=True),
+                self.evaluate_model("Raw Detector + Shift Projector", predict_raw_detector_shift_projector, loader, injector, is_ood=False),
+            ])
 
         proposed_id = next(b for b in benchmarks if b["Model"] == "CausalTSF-Repair (Proposed)" and b["Setting"] == "In-Distribution")
         proposed_ood = next(b for b in benchmarks if b["Model"] == "CausalTSF-Repair (Proposed)" and b["Setting"] == "OOD (Shifted)")

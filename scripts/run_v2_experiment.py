@@ -88,11 +88,11 @@ def diagnose_shortcut(run_dir: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Reproducible v2 experiment entry point")
-    parser.add_argument("--phase", choices=("verify", "diagnose", "stress", "train", "routes", "interventions", "benchmark", "final-test", "all"), default="all")
+    parser.add_argument("--phase", choices=("verify", "diagnose", "raw-control", "stress", "train", "routes", "interventions", "benchmark", "final-test", "all"), default="all")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--quick", action="store_true", help="One-epoch integration run; not research evidence")
     parser.add_argument("--sensor-loss", action="store_true", help="Hide OT history after constructing the separate-channel cue")
-    parser.add_argument("--shift-mode", choices=("inversion", "frequency_only"), default="inversion")
+    parser.add_argument("--shift-mode", choices=("inversion", "frequency_only", "lagged_inversion"), default="inversion")
     parser.add_argument("--run-dir", type=Path, default=None)
     args = parser.parse_args()
 
@@ -141,6 +141,10 @@ def main() -> None:
             None if args.phase == "verify" else run_dir / "verify.log")
     if args.phase in ("diagnose", "train", "all"):
         diagnose_shortcut(run_dir)
+    if args.phase in ("raw-control", "all"):
+        run([sys.executable, "scripts/compare_raw_detector.py",
+             "--output", str(run_dir / "raw_detector_comparison.json")],
+            env, run_dir / "raw_detector_comparison.log")
     if args.phase in ("stress", "all"):
         run([sys.executable, "scripts/probe_shortcut_stress.py",
              "--output", str(run_dir / "shortcut_stress_preflight.json")],
@@ -180,6 +184,9 @@ def main() -> None:
         proposed_id = next(row for row in results if row["Model"] == "CausalTSF-Repair (Proposed)" and row["Setting"] == "In-Distribution")
         beta_only = next(row for row in results if row["Model"] == "CausalTSF-Repair (Beta Only)" and row["Setting"] == "OOD (Shifted)")
         cue_neutralized = next(row for row in results if row["Model"] == "CausalTSF-Repair (Cue Neutralized)" and row["Setting"] == "OOD (Shifted)")
+        robust_fallback = next(row for row in results if row["Model"] == "CausalTSF-Repair (Robust OT Fallback)" and row["Setting"] == "OOD (Shifted)")
+        raw_fallback = next((row for row in results if row["Model"] == "Raw Detector + Robust OT Fallback" and row["Setting"] == "OOD (Shifted)"), None)
+        raw_projector = next((row for row in results if row["Model"] == "Raw Detector + Shift Projector" and row["Setting"] == "OOD (Shifted)"), None)
         shift_projected = next(row for row in results if "Shift Projector" in row["Model"] and row["Setting"] == "OOD (Shifted)")
         projector_transfer = "Transfer" in shift_projected["Model"]
         erm_ood = next(row for row in results if row["Model"] == "Standard ERM PatchTST" and row["Setting"] == "OOD (Shifted)")
@@ -192,6 +199,9 @@ def main() -> None:
             "ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - proposed["OT_MSE"]) / no_repair["OT_MSE"],
             "beta_only_ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - beta_only["OT_MSE"]) / no_repair["OT_MSE"],
             "cue_neutralized_ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - cue_neutralized["OT_MSE"]) / no_repair["OT_MSE"],
+            "robust_fallback_ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - robust_fallback["OT_MSE"]) / no_repair["OT_MSE"],
+            "raw_detector_fallback_ood_ot_mse": raw_fallback["OT_MSE"] if raw_fallback else None,
+            "raw_detector_projector_ood_ot_mse": raw_projector["OT_MSE"] if raw_projector else None,
             "shift_projector_ood_ot_mse_change_vs_no_repair_percent": 100 * (no_repair["OT_MSE"] - shift_projected["OT_MSE"]) / no_repair["OT_MSE"],
             "shift_projector_transfer": projector_transfer,
             "erm_shift_ot_mse_increase_percent": 100 * (erm_ood["OT_MSE"] - erm_id["OT_MSE"]) / erm_id["OT_MSE"],

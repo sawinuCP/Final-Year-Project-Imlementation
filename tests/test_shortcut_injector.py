@@ -66,6 +66,17 @@ def test_frequency_only_shift_keeps_target_sign(clean_batch):
     assert torch.allclose(normal, shifted)
 
 
+def test_lagged_inversion_uses_only_past_observations(clean_batch):
+    injector = SyntheticShortcutInjector("sine_hum", channel_idx=0, amplitude=0.0,
+                                         correlation_strength=1.0)
+    injector.shift_mode = "lagged_inversion"
+    shifted = injector.inject_shortcut(clean_batch, is_ood=True)
+    assert torch.allclose(shifted[:, 24:, 0] - clean_batch[:, 24:, 0],
+                          -clean_batch[:, :-24, -1])
+    assert torch.allclose(shifted[:, :24, 0] - clean_batch[:, :24, 0],
+                          -clean_batch[:, :1, -1].expand(-1, 24))
+
+
 def test_untouched_channels_remain_clean(clean_batch):
     injector = SyntheticShortcutInjector("sine_hum", channel_idx=2)
     out = injector.inject_shortcut(clean_batch)
