@@ -1,5 +1,13 @@
 # V2 implementation log and research protocol
 
+## Checkpoint information audit and decision gates
+
+**Previous way:** after every GPU result we had several possible explanations for the poor forecast, but no direct measurement of whether useful target information was being sent to `Z_e`. This made another representation change too speculative.
+
+**Current way:** `scripts/diagnose_redundant_information.py` loads the saved representation checkpoints and fits a small fixed-alpha ridge probe from pooled observed-history `Z_inv`, `Z_e`, both, or the other sensors to **mean future OT**. Probes fit on subsampled training windows and score on separated later validation; no test labels or GPU retraining are used. For seeds 42/43, current-model later-validation MSE is `Z_inv` **0.500/0.510**, `Z_e` **0.385/0.400**, combined **0.373/0.388**, other-sensor input control **0.399/0.399**. In the no-PICA checkpoints, `Z_inv` is **0.351/0.355** and combined is **0.329/0.328**. These are mean-target linear probes, not full-horizon model scores. They indicate accessible target information in `Z_e` and poorer access in the current `Z_inv`; they do not identify a causal factor.
+
+The next experiments, resource links, fixed screening thresholds and stopping rules are written in [research decision plan](RESEARCH_DECISION_PLAN.md). The immediate implementation priority is a matched full-horizon combined-latent route, sensor-only route and proxy-dropout baseline. Another Colab run should occur only after those comparisons are wired and smoke checked.
+
 ## Redundant-sensor Colab study: representation loses recoverable signal
 
 **Previous way:** the synthetic positive control had passed a local ridge feasibility screen, but the full proposed representation had not been tested on it. The experiment manifest also wrote the default ETTh1 hash at the end of every non-verify run, even when a different dataset was configured.

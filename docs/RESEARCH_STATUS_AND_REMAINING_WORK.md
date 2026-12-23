@@ -1,6 +1,6 @@
 # Research status and remaining work
 
-Updated after the two-seed redundant-sensor Colab study. This page distinguishes working software from demonstrated research results. The detailed numbers and changes are in [V2 implementation log](V2_IMPLEMENTATION_LOG.md).
+Updated after the two-seed redundant-sensor Colab study and saved-checkpoint information audit. This page distinguishes working software from demonstrated research results. The detailed numbers and changes are in [V2 implementation log](V2_IMPLEMENTATION_LOG.md); the evidence-based next experiments and stop rules are in [research decision plan](RESEARCH_DECISION_PLAN.md).
 
 ## Where we are
 
@@ -13,6 +13,8 @@ The current repair claim is **not supported**. The inversion-trained projector c
 The independent ETTm2 **data feasibility** pilot is complete. Losing target history made simple forecasts much worse, but the remaining channels alone were weaker than a constant forecast for both OT and an exploratory HUFL target at the 96-step horizon. ETTm2 therefore failed the pre-set recoverability gate for this outage task. No CausalTSF-Repair model was trained or validated on ETTm2, and its test split remains untouched.
 
 A deterministic synthetic **positive control** passes that feasibility gate: a target-sensor outage hurts proxy-reliant forecasts while independent noisy sensors retain enough information to predict the target. The full two-seed GPU representation experiment is now complete. The other-sensors-only control scored 0.462/0.417 OT MSE under proxy inversion (seeds 42/43), but the proposed PICA representation scored 1.784/1.674 and was also poor in normal conditions (1.212/1.233). The matched no-PICA representation had much better normal accuracy (0.335/0.360). The saved PICA direction contains much of the shared target/sensor variation, so the next step is representation diagnosis and repair before a live monitor/projector comparison. Synthetic success would test a mechanism, not establish real-world generalization.
+
+A CPU audit of those checkpoints found that a fixed linear probe on `Z_e` predicts mean future OT better than the same probe on `Z_inv` in both seeds (0.385/0.400 versus 0.500/0.510 later-validation MSE). This is evidence that useful signal reaches `Z_e`; it is not a full-horizon or causal result. The next experiment now has written candidate routes, simple baselines, acceptance thresholds and stopping rules before another GPU run.
 
 ## What remains, in order
 

@@ -213,6 +213,12 @@ def main() -> None:
              "--output", str(run_dir / "representation_ablations.json"),
              "--checkpoint-dir", str(run_dir / "representation_checkpoints")],
             env, run_dir / "representation_ablations.log")
+    if args.phase == "research-next" and data_cfg.get("name") == "RedundantSensorControl":
+        run([sys.executable, "scripts/diagnose_redundant_information.py",
+             "--checkpoint-dir", str(run_dir / "representation_checkpoints"),
+             "--data-config", str(args.data_config),
+             "--output", str(run_dir / "redundant_information_audit.json")],
+            env, run_dir / "redundant_information_audit.log")
     if args.phase in ("benchmark", "final-test", "all"):
         from src.evaluation.benchmark_runner import BenchmarkRunner
 
