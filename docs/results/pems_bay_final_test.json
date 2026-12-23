@@ -1,0 +1,1032 @@
+{
+  "protocol": "docs/PEMS_BAY_FINAL_TEST_PROTOCOL.md",
+  "dataset": "PEMS-BAY",
+  "target": "400069",
+  "neighbors": [
+    "400372",
+    "402367",
+    "400206",
+    "400895",
+    "400586",
+    "400172"
+  ],
+  "source_csv_sha256": "c39dc8f5f3a7f1e9e9deeab1f3fdfa7b87d2b4e45b4075d4c3bd3c62c3051ef2",
+  "archive_sha256": "f73b23bd71a5d28838fa969dd39262647c102560565b084dfaefc71cad62e0ba",
+  "source_checkpoint_commit": "87b3e395a841691d903fd61bd2caecaed49e4c3f",
+  "evaluation_commit": "4f3e4247d5d0adf6a3d39fa994c35a0f27ec6c59",
+  "train_end": 36481,
+  "test_start": 41692,
+  "test_possible_windows": 10413,
+  "test_scored_windows": 10413,
+  "test_excluded_unobserved_future_windows": 0,
+  "cases": [
+    "normal",
+    "offset_05",
+    "ramp_05",
+    "noise_05",
+    "spike_3",
+    "lag_2",
+    "partial_stuck_6",
+    "outage_full",
+    "stuck_full"
+  ],
+  "held_out_cases": [
+    "ramp_05",
+    "spike_3",
+    "lag_2",
+    "partial_stuck_6"
+  ],
+  "variance_threshold": 0.00032897081109695137,
+  "disagreement_threshold": 0.870675802230835,
+  "seeds": {
+    "42": {
+      "risk_threshold": 0.010989056122148167,
+      "cases": {
+        "normal": {
+          "raw_full": {
+            "standardized_mse": 0.07453341037034988,
+            "speed_mae": 2.162607431411743,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.07825314253568649,
+            "speed_mae": 2.307206392288208,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.07248280197381973,
+            "speed_mae": 2.3954176902770996,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.0745398998260498,
+            "speed_mae": 2.1765966415405273,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.07457517832517624,
+            "speed_mae": 2.1635642051696777,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0075866705080188225,
+          "disagreement_gate": {
+            "standardized_mse": 0.07692299783229828,
+            "speed_mae": 2.1684367656707764,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.003649284548160953,
+          "risk_gate": {
+            "standardized_mse": 0.07854745537042618,
+            "speed_mae": 2.1750071048736572,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.0682800345721694
+        },
+        "offset_05": {
+          "raw_full": {
+            "standardized_mse": 0.2149113416671753,
+            "speed_mae": 7.270030498504639,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.08587168902158737,
+            "speed_mae": 2.903179407119751,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.22106346487998962,
+            "speed_mae": 6.596926689147949,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.18009378015995026,
+            "speed_mae": 5.683657646179199,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.21378925442695618,
+            "speed_mae": 7.224311828613281,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0075866705080188225,
+          "disagreement_gate": {
+            "standardized_mse": 0.2154591977596283,
+            "speed_mae": 7.264775276184082,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.015077307212138673,
+          "risk_gate": {
+            "standardized_mse": 0.08640497177839279,
+            "speed_mae": 2.3375651836395264,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.9417074810333237
+        },
+        "ramp_05": {
+          "raw_full": {
+            "standardized_mse": 0.14833274483680725,
+            "speed_mae": 5.448434829711914,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.08670493215322495,
+            "speed_mae": 2.973134756088257,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.24423956871032715,
+            "speed_mae": 5.8575215339660645,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.13773559033870697,
+            "speed_mae": 4.444996356964111,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.14833274483680725,
+            "speed_mae": 5.448434829711914,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.15144117176532745,
+            "speed_mae": 5.4721455574035645,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.0038413521559588974,
+          "risk_gate": {
+            "standardized_mse": 0.11925151199102402,
+            "speed_mae": 4.169947624206543,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.39066551426101986
+        },
+        "noise_05": {
+          "raw_full": {
+            "standardized_mse": 0.1163862943649292,
+            "speed_mae": 3.6623637676239014,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.08886650949716568,
+            "speed_mae": 2.814653158187866,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.16455385088920593,
+            "speed_mae": 4.576882362365723,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.11048467457294464,
+            "speed_mae": 3.419806718826294,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.1163862943649292,
+            "speed_mae": 3.6623637676239014,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.11970048397779465,
+            "speed_mae": 3.6738243103027344,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.006050129645635264,
+          "risk_gate": {
+            "standardized_mse": 0.08494383841753006,
+            "speed_mae": 2.468454599380493,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.52242389321041
+        },
+        "spike_3": {
+          "raw_full": {
+            "standardized_mse": 0.16186723113059998,
+            "speed_mae": 4.424014568328857,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.10989922285079956,
+            "speed_mae": 3.171740770339966,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.2576736509799957,
+            "speed_mae": 4.89006233215332,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.1582595556974411,
+            "speed_mae": 4.277565002441406,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.16186723113059998,
+            "speed_mae": 4.424014568328857,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.15732558071613312,
+            "speed_mae": 4.343898773193359,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.08969557284164026,
+          "risk_gate": {
+            "standardized_mse": 0.1315595507621765,
+            "speed_mae": 4.094764232635498,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.11063094209161625
+        },
+        "lag_2": {
+          "raw_full": {
+            "standardized_mse": 0.08759301155805588,
+            "speed_mae": 2.391066551208496,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.08077935874462128,
+            "speed_mae": 2.3616909980773926,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.08374009281396866,
+            "speed_mae": 2.5967042446136475,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.07897347956895828,
+            "speed_mae": 2.2689030170440674,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.08747828006744385,
+            "speed_mae": 2.3887875080108643,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.018246422740804763,
+          "disagreement_gate": {
+            "standardized_mse": 0.08919446170330048,
+            "speed_mae": 2.392967700958252,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.0038413521559588974,
+          "risk_gate": {
+            "standardized_mse": 0.08418110758066177,
+            "speed_mae": 2.296947956085205,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.09209641793911456
+        },
+        "partial_stuck_6": {
+          "raw_full": {
+            "standardized_mse": 0.12180039286613464,
+            "speed_mae": 2.8182220458984375,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.0869656503200531,
+            "speed_mae": 2.466428279876709,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.12807944416999817,
+            "speed_mae": 3.1218957901000977,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.09178493916988373,
+            "speed_mae": 2.4681968688964844,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.12070173770189285,
+            "speed_mae": 2.79520845413208,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.13300681840007683,
+          "disagreement_gate": {
+            "standardized_mse": 0.10567769408226013,
+            "speed_mae": 2.6160008907318115,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.016805915682320177,
+          "risk_gate": {
+            "standardized_mse": 0.09065595269203186,
+            "speed_mae": 2.411929130554199,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.11956208585422068
+        },
+        "outage_full": {
+          "raw_full": {
+            "standardized_mse": 0.8073007464408875,
+            "speed_mae": 10.101062774658203,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.08320072293281555,
+            "speed_mae": 2.269775867462158,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.8129787445068359,
+            "speed_mae": 9.649103164672852,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.08254586905241013,
+            "speed_mae": 2.195730447769165,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 1.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.16593751311302185,
+            "speed_mae": 5.642454147338867,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.16988379909728224,
+          "risk_gate": {
+            "standardized_mse": 0.0863557979464531,
+            "speed_mae": 2.2761993408203125,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.9855949294151541
+        },
+        "stuck_full": {
+          "raw_full": {
+            "standardized_mse": 0.18328581750392914,
+            "speed_mae": 3.563502311706543,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.09696473926305771,
+            "speed_mae": 2.625150203704834,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.21407566964626312,
+            "speed_mae": 4.042937278747559,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.11134067922830582,
+            "speed_mae": 2.7697219848632812,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.08395025134086609,
+            "speed_mae": 2.258305549621582,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 1.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.11848899722099304,
+            "speed_mae": 2.8242692947387695,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.04792086814558725,
+          "risk_gate": {
+            "standardized_mse": 0.0874074175953865,
+            "speed_mae": 2.3789665699005127,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.4848746758859118
+        }
+      },
+      "all_fault_aggregate": {
+        "raw_full": {
+          "mean_mse": 0.23018469754606485,
+          "worst_mse": 0.8073007464408875,
+          "mean_speed_mae": 4.959837168455124
+        },
+        "raw_target_dropout": {
+          "mean_mse": 0.08990660309791565,
+          "worst_mse": 0.10989922285079956,
+          "mean_speed_mae": 2.6982191801071167
+        },
+        "neighbor_only": {
+          "mean_mse": 0.08395025134086609,
+          "worst_mse": 0.08395025134086609,
+          "mean_speed_mae": 2.258305549621582
+        },
+        "two_branch": {
+          "mean_mse": 0.26580056082457304,
+          "worst_mse": 0.8129787445068359,
+          "mean_speed_mae": 5.1665041744709015
+        },
+        "two_branch_target_dropout": {
+          "mean_mse": 0.11890232097357512,
+          "worst_mse": 0.18009378015995026,
+          "mean_speed_mae": 3.441072255373001
+        },
+        "variance_gate": {
+          "mean_mse": 0.12705700565129519,
+          "worst_mse": 0.21378925442695618,
+          "mean_speed_mae": 3.807466506958008
+        },
+        "disagreement_gate": {
+          "mean_mse": 0.14040313754230738,
+          "worst_mse": 0.2154591977596283,
+          "mean_speed_mae": 4.27879199385643
+        },
+        "risk_gate": {
+          "mean_mse": 0.09634501859545708,
+          "worst_mse": 0.1315595507621765,
+          "mean_speed_mae": 2.8043468296527863
+        }
+      },
+      "held_out_aggregate": {
+        "raw_full": {
+          "mean_mse": 0.12989834509789944,
+          "worst_mse": 0.16186723113059998,
+          "mean_speed_mae": 3.7704344987869263
+        },
+        "raw_target_dropout": {
+          "mean_mse": 0.09108729101717472,
+          "worst_mse": 0.10989922285079956,
+          "mean_speed_mae": 2.743248701095581
+        },
+        "neighbor_only": {
+          "mean_mse": 0.08395025134086609,
+          "worst_mse": 0.08395025134086609,
+          "mean_speed_mae": 2.258305549621582
+        },
+        "two_branch": {
+          "mean_mse": 0.17843318916857243,
+          "worst_mse": 0.2576736509799957,
+          "mean_speed_mae": 4.1165459752082825
+        },
+        "two_branch_target_dropout": {
+          "mean_mse": 0.11668839119374752,
+          "worst_mse": 0.1582595556974411,
+          "mean_speed_mae": 3.3649153113365173
+        },
+        "variance_gate": {
+          "mean_mse": 0.12959499843418598,
+          "worst_mse": 0.16186723113059998,
+          "mean_speed_mae": 3.764111340045929
+        },
+        "disagreement_gate": {
+          "mean_mse": 0.1259097270667553,
+          "worst_mse": 0.15732558071613312,
+          "mean_speed_mae": 3.706253230571747
+        },
+        "risk_gate": {
+          "mean_mse": 0.10641203075647354,
+          "worst_mse": 0.1315595507621765,
+          "mean_speed_mae": 3.2433972358703613
+        }
+      }
+    },
+    "43": {
+      "risk_threshold": 0.027986407305589094,
+      "cases": {
+        "normal": {
+          "raw_full": {
+            "standardized_mse": 0.06726299226284027,
+            "speed_mae": 2.0989818572998047,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.07818102091550827,
+            "speed_mae": 2.454292058944702,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.07164141535758972,
+            "speed_mae": 2.226104736328125,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.07749112695455551,
+            "speed_mae": 2.4203479290008545,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.06746650487184525,
+            "speed_mae": 2.1022250652313232,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0075866705080188225,
+          "disagreement_gate": {
+            "standardized_mse": 0.07021119445562363,
+            "speed_mae": 2.1177263259887695,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.003649284548160953,
+          "risk_gate": {
+            "standardized_mse": 0.07183149456977844,
+            "speed_mae": 2.2131507396698,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.07029674445404782
+        },
+        "offset_05": {
+          "raw_full": {
+            "standardized_mse": 0.27830129861831665,
+            "speed_mae": 8.247114181518555,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.0908518135547638,
+            "speed_mae": 2.7994766235351562,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.2594676911830902,
+            "speed_mae": 7.525514125823975,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.2270057499408722,
+            "speed_mae": 7.095953941345215,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.2770586311817169,
+            "speed_mae": 8.198246002197266,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0075866705080188225,
+          "disagreement_gate": {
+            "standardized_mse": 0.2739658057689667,
+            "speed_mae": 8.195913314819336,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.015077307212138673,
+          "risk_gate": {
+            "standardized_mse": 0.08273462951183319,
+            "speed_mae": 2.404029607772827,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.9515989628349178
+        },
+        "ramp_05": {
+          "raw_full": {
+            "standardized_mse": 0.18312887847423553,
+            "speed_mae": 5.925107955932617,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.10247184336185455,
+            "speed_mae": 2.946967124938965,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.2721153497695923,
+            "speed_mae": 6.814613342285156,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.18427257239818573,
+            "speed_mae": 5.454311370849609,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.18312887847423553,
+            "speed_mae": 5.925107955932617,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.1867278665304184,
+            "speed_mae": 5.954677581787109,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.0038413521559588974,
+          "risk_gate": {
+            "standardized_mse": 0.10351304709911346,
+            "speed_mae": 2.9367032051086426,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.7798905214635552
+        },
+        "noise_05": {
+          "raw_full": {
+            "standardized_mse": 0.11895104497671127,
+            "speed_mae": 3.8500125408172607,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.09092993289232254,
+            "speed_mae": 2.858689546585083,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.18385416269302368,
+            "speed_mae": 4.87007474899292,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.12955285608768463,
+            "speed_mae": 3.8864917755126953,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.11895104497671127,
+            "speed_mae": 3.8500125408172607,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.12311834841966629,
+            "speed_mae": 3.8766682147979736,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.006050129645635264,
+          "risk_gate": {
+            "standardized_mse": 0.08624209463596344,
+            "speed_mae": 2.8616859912872314,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.29780082589071355
+        },
+        "spike_3": {
+          "raw_full": {
+            "standardized_mse": 0.17378480732440948,
+            "speed_mae": 4.328461170196533,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.11806396394968033,
+            "speed_mae": 3.353489398956299,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.3095710873603821,
+            "speed_mae": 5.915762901306152,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.20938172936439514,
+            "speed_mae": 5.291520118713379,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.17378480732440948,
+            "speed_mae": 4.328461170196533,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.16298611462116241,
+            "speed_mae": 4.1911940574646,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.08969557284164026,
+          "risk_gate": {
+            "standardized_mse": 0.1459922194480896,
+            "speed_mae": 4.072751522064209,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.09142418131182176
+        },
+        "lag_2": {
+          "raw_full": {
+            "standardized_mse": 0.07879039645195007,
+            "speed_mae": 2.323608636856079,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.0799272283911705,
+            "speed_mae": 2.500429391860962,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.0845392644405365,
+            "speed_mae": 2.444481611251831,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.0810718834400177,
+            "speed_mae": 2.4898276329040527,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.07887297868728638,
+            "speed_mae": 2.3275504112243652,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.018246422740804763,
+          "disagreement_gate": {
+            "standardized_mse": 0.08120211958885193,
+            "speed_mae": 2.3380837440490723,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.0038413521559588974,
+          "risk_gate": {
+            "standardized_mse": 0.07395904511213303,
+            "speed_mae": 2.277942180633545,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.09219245174301353
+        },
+        "partial_stuck_6": {
+          "raw_full": {
+            "standardized_mse": 0.11109369993209839,
+            "speed_mae": 2.7546274662017822,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.08471031486988068,
+            "speed_mae": 2.6053261756896973,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.13401606678962708,
+            "speed_mae": 3.028933048248291,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.09606663882732391,
+            "speed_mae": 2.7257168292999268,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.11148954182863235,
+            "speed_mae": 2.773655414581299,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 0.13300681840007683,
+          "disagreement_gate": {
+            "standardized_mse": 0.09613101929426193,
+            "speed_mae": 2.558356523513794,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.016805915682320177,
+          "risk_gate": {
+            "standardized_mse": 0.07850518077611923,
+            "speed_mae": 2.3722901344299316,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.11562469989436282
+        },
+        "outage_full": {
+          "raw_full": {
+            "standardized_mse": 0.9479057788848877,
+            "speed_mae": 11.030856132507324,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.07993970811367035,
+            "speed_mae": 2.348846197128296,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.7790905237197876,
+            "speed_mae": 10.249826431274414,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.08651809394359589,
+            "speed_mae": 2.5158374309539795,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 1.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.1851997971534729,
+            "speed_mae": 6.229185104370117,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.16988379909728224,
+          "risk_gate": {
+            "standardized_mse": 0.08803103119134903,
+            "speed_mae": 2.502178430557251,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.8124459809853068
+        },
+        "stuck_full": {
+          "raw_full": {
+            "standardized_mse": 0.16827446222305298,
+            "speed_mae": 3.467365026473999,
+            "windows": 10413
+          },
+          "raw_target_dropout": {
+            "standardized_mse": 0.09265834838151932,
+            "speed_mae": 2.7409183979034424,
+            "windows": 10413
+          },
+          "two_branch": {
+            "standardized_mse": 0.21968433260917664,
+            "speed_mae": 3.9419093132019043,
+            "windows": 10413
+          },
+          "two_branch_target_dropout": {
+            "standardized_mse": 0.11817848682403564,
+            "speed_mae": 3.058767318725586,
+            "windows": 10413
+          },
+          "neighbor_only": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate": {
+            "standardized_mse": 0.07748329639434814,
+            "speed_mae": 2.3087241649627686,
+            "windows": 10413
+          },
+          "variance_gate_flag_rate": 1.0,
+          "disagreement_gate": {
+            "standardized_mse": 0.10745790600776672,
+            "speed_mae": 2.7527811527252197,
+            "windows": 10413
+          },
+          "disagreement_gate_flag_rate": 0.04792086814558725,
+          "risk_gate": {
+            "standardized_mse": 0.08364804089069366,
+            "speed_mae": 2.4854331016540527,
+            "windows": 10413
+          },
+          "risk_gate_flag_rate": 0.14385863824066072
+        }
+      },
+      "all_fault_aggregate": {
+        "raw_full": {
+          "mean_mse": 0.25752879586070776,
+          "worst_mse": 0.9479057788848877,
+          "mean_speed_mae": 5.240894138813019
+        },
+        "raw_target_dropout": {
+          "mean_mse": 0.09244414418935776,
+          "worst_mse": 0.11806396394968033,
+          "mean_speed_mae": 2.7692678570747375
+        },
+        "neighbor_only": {
+          "mean_mse": 0.07748329639434814,
+          "worst_mse": 0.07748329639434814,
+          "mean_speed_mae": 2.3087241649627686
+        },
+        "two_branch": {
+          "mean_mse": 0.280292309820652,
+          "worst_mse": 0.7790905237197876,
+          "mean_speed_mae": 5.5988894402980804
+        },
+        "two_branch_target_dropout": {
+          "mean_mse": 0.14150600135326385,
+          "worst_mse": 0.2270057499408722,
+          "mean_speed_mae": 4.064803302288055
+        },
+        "variance_gate": {
+          "mean_mse": 0.13728155940771103,
+          "worst_mse": 0.2770586311817169,
+          "mean_speed_mae": 4.00256022810936
+        },
+        "disagreement_gate": {
+          "mean_mse": 0.1520986221730709,
+          "worst_mse": 0.2739658057689667,
+          "mean_speed_mae": 4.512107461690903
+        },
+        "risk_gate": {
+          "mean_mse": 0.09282816108316183,
+          "worst_mse": 0.1459922194480896,
+          "mean_speed_mae": 2.7391267716884613
+        }
+      },
+      "held_out_aggregate": {
+        "raw_full": {
+          "mean_mse": 0.13669944554567337,
+          "worst_mse": 0.18312887847423553,
+          "mean_speed_mae": 3.832951307296753
+        },
+        "raw_target_dropout": {
+          "mean_mse": 0.09629333764314651,
+          "worst_mse": 0.11806396394968033,
+          "mean_speed_mae": 2.8515530228614807
+        },
+        "neighbor_only": {
+          "mean_mse": 0.07748329639434814,
+          "worst_mse": 0.07748329639434814,
+          "mean_speed_mae": 2.3087241649627686
+        },
+        "two_branch": {
+          "mean_mse": 0.20006044209003448,
+          "worst_mse": 0.3095710873603821,
+          "mean_speed_mae": 4.550947725772858
+        },
+        "two_branch_target_dropout": {
+          "mean_mse": 0.14269820600748062,
+          "worst_mse": 0.20938172936439514,
+          "mean_speed_mae": 3.990343987941742
+        },
+        "variance_gate": {
+          "mean_mse": 0.13681905157864094,
+          "worst_mse": 0.18312887847423553,
+          "mean_speed_mae": 3.8386937379837036
+        },
+        "disagreement_gate": {
+          "mean_mse": 0.13176178000867367,
+          "worst_mse": 0.1867278665304184,
+          "mean_speed_mae": 3.760577976703644
+        },
+        "risk_gate": {
+          "mean_mse": 0.10049237310886383,
+          "worst_mse": 0.1459922194480896,
+          "mean_speed_mae": 2.914921760559082
+        }
+      }
+    }
+  },
+  "note": "One-time fixed time-holdout replay for one early-selected target under synthetic faults. No test-based training, tuning or model selection; not causal or field-fault generalization."
+}

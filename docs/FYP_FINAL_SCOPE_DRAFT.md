@@ -1,6 +1,6 @@
 # Defensible FYP scope after the bounded experiments
 
-This is a **draft research scope**, not a claim that the dissertation or final test is complete. It reflects the user's preference to deliver a credible project with explicit limitations and future work rather than imply that every element of the original framework has been proven.
+This is a **draft research scope**, not a claim that the dissertation is complete. The bounded final time-holdout test is now complete. This draft reflects the user's preference to deliver a credible project with explicit limitations and future work rather than imply that every element of the original framework has been proven.
 
 ## Research question that the evidence can answer
 
@@ -11,11 +11,11 @@ The original project aimed to prevent, detect and surgically repair shortcuts un
 1. Demonstrate how a target-history shortcut can fail while graph-neighbor information remains predictive in a defined PEMS-BAY task.
 2. Compare full-input, target-channel dropout, always-neighbor, heuristic gates, a two-branch target/neighbor route, and one learned reliability gate under fixed faults and splits. Report clean error and each fault's absolute and relative error, rather than only one favorable shift.
 3. Diagnose why the original representation and intervention hypotheses have not met their stronger claims: PICA can remove useful signal, `Z_e` can contain predictive information, directly decoding it can damage clean forecasts, and a projected or gated route can lose to simple controls.
-4. Provide reproducible scripts, source hashes, fixed protocols, Colab training, two seeds and a sealed time holdout for one final confirmation.
+4. Provide reproducible scripts, source hashes, fixed protocols, Colab training, two seeds and a [one-time final time-holdout confirmation](PEMS_BAY_FINAL_TEST_RESULT.md).
 
 This is a substantial final-year **evaluation contribution** even if the proposed repair algorithm does not win. It is **not** evidence that causal factors were identified or that the system self-heals generally.
 
-## Claims currently supported, pending final holdout
+## Claims supported within the selected target and time holdout
 
 - The selected PEMS-BAY target has a measured dependence on its own history and useful information in six neighbors. Artificial corruption of target history can raise forecast error substantially.
 - Whole-target-channel dropout and always-neighbor forecasting are strong robustness baselines. The two-branch fusion route failed its predeclared fault advantage rule on two-seed later validation.
@@ -23,7 +23,7 @@ This is a substantial final-year **evaluation contribution** even if the propose
 - A single learned risk gate trained on selected early-validation fault families failed all predeclared transfer screens in both seeds. Its failure is a result to explain, not a reason to retune on later validation.
 - The original latent projector and decoder analyses reveal information-preservation and transfer problems; the original weight-repair operation in the slides is not implemented or validated.
 
-These are development findings on selected targets and synthetic interventions. The final holdout must be reported once under a frozen protocol before presenting confirmatory performance numbers.
+The [frozen time holdout](PEMS_BAY_FINAL_TEST_RESULT.md) confirms the same broad ranking for this selected target: always-neighbor has the best equal-weight mean and worst fault MSE in both seeds, while full-input has lower normal error and can fail badly under corruption. The two-branch and learned gates do not establish an advantage over the strong simple controls. This is **within-task time confirmation**, not external sensor, dataset or natural-fault generalization.
 
 ## Important limitations and future work
 
@@ -40,8 +40,8 @@ Related work must acknowledge that [SRAF-ID](https://www.mdpi.com/1424-8220/26/1
 
 ## Final confirmation and report work still required
 
-1. Freeze a final-test script and table template **before opening the 20% PEMS-BAY test period**. Use the already trained seed-42/43 full, target-dropout and neighbor-only checkpoints, fixed fault operators and fixed gates. Do not change the model or select a fault after test scores appear. Include the failed two-branch and risk gate in a clearly labeled development/ablation section if replayable without refitting on test.
-2. Report the one-time test results for the selected target and every fixed case, with mean and worst-case errors, normal damage, and gate flag rates. State that target/fault design was chosen on validation and that the test confirms only time transfer within this selected task.
-3. Align the dissertation and slides with the implemented method and measured outcomes. Put the original ambitious blueprint in a proposed/future-work section rather than presenting it as completed. Include the negative results and limitations above.
+1. **Completed:** the final-test script and table template were committed before opening the 20% PEMS-BAY test period. The [one-time result](PEMS_BAY_FINAL_TEST_RESULT.md) reports the selected target, every fixed case, all saved routes and gates, mean/worst error and routing rates without post-test selection.
+2. **Still required:** align the dissertation and slides with the implemented method and measured outcomes. Put the original ambitious blueprint in a proposed/future-work section rather than presenting it as completed. Include the negative results and limitations above.
+3. **For a broader empirical claim:** preselect more targets/datasets without consulting their outcomes, obtain field-fault evidence if possible, and compare matched published methods. These extensions are future work rather than a reason to change the finished one-target test.
 
-The next engineering deliverable is the **frozen final-test script and table template**, followed by one test execution. No additional Colab training is needed to complete this bounded evaluation. If the intended degree assessment instead requires a *positive new algorithm*, that is a separate research cycle; current evidence does not support claiming one.
+The bounded empirical evaluation is now complete for one selected target. No additional Colab training is needed to document it. If the intended degree assessment instead requires a *positive new algorithm*, that is a separate research cycle; current evidence does not support claiming one.
