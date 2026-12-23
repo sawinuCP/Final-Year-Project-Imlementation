@@ -258,7 +258,9 @@ def main() -> None:
         }
         (run_dir / f"{split}_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     if args.phase != "verify":
-        manifest["data_sha256"] = sha256_file(ROOT / "data/raw/ETTh1.csv")
+        # The configured dataset may be a synthetic control or another ETT file.
+        # Hash the data actually used by this run, not the default ETTh1 CSV.
+        manifest["data_sha256"] = sha256_file(Path(data_cfg["raw_path"]))
         (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         print(f"Run artifacts: {run_dir}")
 

@@ -1,5 +1,26 @@
 # V2 implementation log and research protocol
 
+## Redundant-sensor Colab study: representation loses recoverable signal
+
+**Previous way:** the synthetic positive control had passed a local ridge feasibility screen, but the full proposed representation had not been tested on it. The experiment manifest also wrote the default ETTh1 hash at the end of every non-verify run, even when a different dataset was configured.
+
+**Current evidence:** I checked the user-provided `causaltsf_redundant_control_results.zip` (ZIP CRC passes). Both full runs used commit `edf696e`, Tesla T4, seeds 42/43, 20 Stage 1 and 15 Stage 2 epochs, the replacement proxy, masked OT history, and the same fixed later-validation 1,201 windows. Their verify logs report 53 passed, 1 skipped. The generated-data manifest and pilot agree on synthetic CSV SHA-256 `90c865fa3c47b1bbe42b7d20d49f4e79e8ffedac40c029682589f0ec2531e46e`; each full-run manifest incorrectly says `f18de3...` (ETTh1) because of the runner bug. The local regenerated CSV has a different byte hash under its local package versions, but refitting its PICA axis matches the saved axis (absolute dot product approximately 1); the analysis below uses that matched direction. The final manifest write now hashes the configured data path. Existing ZIP manifests remain historical and should be read with this correction.
+
+| Later-validation OT MSE (lower is better) | Seed 42 | Seed 43 |
+|---|---:|---:|
+| Proxy-only control, ID / inverted proxy | 0.226 / 4.628 | 0.232 / 4.471 |
+| Other-sensors-only control, ID and inverted proxy | 0.462 | 0.417 |
+| Proxy + other sensors control, ID / inverted proxy | 0.300 / 3.213 | 0.298 / 3.397 |
+| Current PICA + consistency, ID / inversion / no cue | 1.212 / 1.784 / 1.468 | 1.233 / 1.674 / 1.463 |
+| No PICA + consistency, ID / inversion / no cue | 0.335 / 1.817 / 0.726 | 0.360 / 1.764 / 0.798 |
+| PICA without consistency, ID / inversion / no cue | 1.219 / 2.374 / 1.705 | 1.219 / 1.742 / 1.576 |
+
+**Interpretation:** this is a genuinely recoverable *synthetic* outage under the simple controls: the inverted proxy badly hurts proxy-using models while other sensors retain predictive information. The current representation is worse than the no-PICA ablation by about 3.6× in normal OT MSE in both seeds and far worse than the other-sensors-only control. PICA reduces inversion MSE slightly relative to no PICA, but neither is competitive with the 0.42–0.46 other-sensor control. Removing consistency changes normal MSE very little here; this differs from the earlier ETTh1 study, so its benefit is task-dependent under these budgets. These runs compare representations **without** a live detector or repair, so they do not measure a self-repair effect.
+
+The saved PICA `u_spur` direction has sizable loadings on the proxy, HULL, MUFL and OT (absolute values 0.452, 0.433, 0.473, 0.460). On the locally generated, train-standardized clean data, its score correlates -0.949 with OT and -0.895/-0.880 with HULL/MUFL. Removing that direction leaves only about 0.121 of OT's original unit variance in the projected OT channel. Since PICA is fitted to covariance differences between the first and second halves of training time, its “spurious” label does **not** establish that this direction is noncausal. This diagnostic shows it contains substantial shared target information; it does not by itself prove how much of the final error comes from each training component.
+
+**Next research decision:** pause monitor/projector experiments on this control until representation quality is repaired. First add a measured route that preserves the redundant sensor signal (the existing identity/no-PICA variant is the reference), and diagnose where useful future-OT information lands in `Z_inv` and `Z_e`. Compare a sensor-informed projection and the full-input identity route with equal budgets and explicit ID, inversion, and no-cue scores. Require a candidate to approach the other-sensor control under inversion without sacrificing normal accuracy before integrating a live gate. The task is suitable for mechanism tests, but success here alone would still not establish real-world causal self-healing. Keep test splits unused during design.
+
 ## Controlled redundant-sensor positive control prepared
 
 **Previous way:** ETTh1 and the ETTm2 pilot both failed the complete target-sensor-loss recoverability gate under simple forecasters. Running the proposed repair there would conflate method failure with information that is unavailable in the inputs. The existing ETTm2 CSV has 69,681 lines including the header and SHA-256 `db973ca252c6410a30d0469b13d696cf919648d0f3fd588c60f03fdbdbadd1fd`. At the user's request, I retried the official public download directly with `Invoke-WebRequest`, without Chrome. Its hash matched exactly; I removed only the redundant retry copy and kept the verified dataset.
