@@ -1,7 +1,9 @@
 import torch
 import numpy as np
+from sklearn.linear_model import Ridge
 
 from scripts.audit_pems_bay_multifault import CASES, apply_case
+from scripts.evaluate_pems_reliability_gate import risk_features
 from scripts.run_pems_bay_routes import (
     HORIZON, LOOKBACK, RawForecaster, TwoBranchForecaster,
     route_input, training_view,
@@ -49,3 +51,16 @@ def test_multifault_cases_change_only_target_and_are_repeatable():
         assert np.array_equal(changed, apply_case(x, case, 7).reshape(3, LOOKBACK, 7))
     assert np.array_equal(x.reshape(3, LOOKBACK, 7), original)
     assert np.all(apply_case(x, "outage_full", 7).reshape(3, LOOKBACK, 7)[:, :, 0] == 0)
+
+
+def test_reliability_features_use_history_and_forecasts():
+    x = np.arange(4 * LOOKBACK * 7, dtype=np.float32).reshape(4, -1) / 100
+    view = x.reshape(4, LOOKBACK, 7)
+    other = view[:, :, 1:].reshape(4, -1)
+    detector = Ridge(alpha=1).fit(other, view[:, :, 0])
+    full = np.zeros((4, HORIZON), dtype=np.float32)
+    neighbor = np.ones((4, HORIZON), dtype=np.float32)
+    features = risk_features(x, full, neighbor, detector, 7)
+    assert features.shape == (4, 8)
+    assert np.all(np.isfinite(features))
+    assert np.allclose(features[:, 6], 1)

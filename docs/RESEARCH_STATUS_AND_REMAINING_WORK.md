@@ -28,6 +28,8 @@ A later saved-checkpoint diagnostic found that this injected stuck fault is **tr
 
 A [predeclared multi-fault CPU audit](PEMS_BAY_MULTIFAULT_AUDIT_RESULT.md) now replays the saved models under offset, ramp, noise, spike, lag, partial stuck, full outage and the known full-stuck reference. Across the eight faults, target-dropout MLP mean MSE was 0.113/0.121 and always-neighbor was 0.111/0.108; full input was 0.262/0.294. Both simple gates missed damaging value faults. This identifies a clean-accuracy/fault-robustness trade-off, but it does not validate a proposed solution or independent generalization. Next work is a **frozen method and transfer protocol**, not another projector tweak on one selected fault.
 
+The one fixed [reliability-gate transfer experiment](PEMS_BAY_RELIABILITY_GATE_RESULT.md) is now complete on CPU. The gate learned from normal, offset, noise and outage cases on early validation, but failed **all three predeclared development screens in both seeds** on later validation. Its held-out-fault mean MSE was 0.137/0.133, versus 0.111/0.108 for always-neighbor; it also increased normal error. The result supports a bounded empirical robustness/failure-analysis FYP scope. No further tuning of this gate on the same segment is justified. Before opening test, freeze which controls and claims the final report will evaluate.
+
 ## What remains, in order
 
 | Milestone | Concrete deliverable | Current state |
