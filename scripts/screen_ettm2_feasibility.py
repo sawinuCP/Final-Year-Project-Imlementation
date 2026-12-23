@@ -66,13 +66,14 @@ def mse(prediction, target):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=Path("configs/data/ettm2.yaml"))
-    parser.add_argument("--target", default="OT", choices=("OT", "HUFL"))
+    parser.add_argument("--target", default=None)
     parser.add_argument("--output", type=Path, default=Path("runs/ettm2_feasibility.json"))
     args = parser.parse_args()
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))["data"]
-    common = {"root_path": cfg["raw_path"], "data_url": cfg["data_url"],
+    target = args.target or cfg["target_col"]
+    common = {"root_path": cfg["raw_path"], "data_url": cfg.get("data_url"),
               "size": (cfg["seq_len"], cfg["pred_len"]), "features": "M",
-              "target": args.target, "split_policy": cfg["split_policy"]}
+              "target": target, "split_policy": cfg["split_policy"]}
     train = ETTh1Dataset(flag="train", **common)
     val = ETTh1Dataset(flag="val", **common)
     if train.target_idx < 0:
@@ -101,7 +102,7 @@ def main():
     recoverability_ratio = results["other_sensors"]["id_target_mse"] / constant
     damage_ratio = results["all"]["target_zero_target_mse"] / results["all"]["id_target_mse"]
     result = {
-        "dataset": "ETTm2", "target": args.target,
+        "dataset": cfg["name"], "target": target,
         "data_sha256": hashlib.sha256(Path(cfg["raw_path"]).read_bytes()).hexdigest(),
         "split_policy": cfg["split_policy"], "lookback": val.seq_len, "horizon": val.pred_len,
         "recent_feature_steps": RECENT_STEPS, "train_stride": TRAIN_STRIDE,
@@ -115,7 +116,7 @@ def main():
             "damaging": "all-input model target MSE with target history zeroed >= 1.25 * ID target MSE",
         },
         "screen_passes": bool(recoverability_ratio <= 0.8 and damage_ratio >= 1.25),
-        "note": "Ridge feasibility pilot only. Other-sensor recovery under this model does not establish neural repair. Faults alter observed target history, never future targets. No ETTm2 test data used.",
+        "note": "Ridge feasibility pilot only. Other-sensor recovery under this model does not establish neural repair. Faults alter observed target history, never future targets. The dataset test split was not used.",
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")

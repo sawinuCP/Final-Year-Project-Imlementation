@@ -1,0 +1,8 @@
+data:
+  name: RedundantSensorControl
+  raw_path: data/raw/redundant_sensor_control.csv
+  target_col: OT
+  seq_len: 96
+  pred_len: 96
+  features: M
+  split_policy: ett_standard  # fixed 8,640 / 2,880 / 2,880 hourly rows

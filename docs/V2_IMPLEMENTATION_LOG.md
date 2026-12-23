@@ -1,5 +1,15 @@
 # V2 implementation log and research protocol
 
+## Controlled redundant-sensor positive control prepared
+
+**Previous way:** ETTh1 and the ETTm2 pilot both failed the complete target-sensor-loss recoverability gate under simple forecasters. Running the proposed repair there would conflate method failure with information that is unavailable in the inputs. The existing ETTm2 CSV has 69,681 lines including the header and SHA-256 `db973ca252c6410a30d0469b13d696cf919648d0f3fd588c60f03fdbdbadd1fd`. At the user's request, I retried the official public download directly with `Invoke-WebRequest`, without Chrome. Its hash matched exactly; I removed only the redundant retry copy and kept the verified dataset.
+
+**Current way:** `scripts/generate_redundant_sensor_control.py` deterministically generates seven hourly channels from a seasonal slow state. OT and two other sensors measure that state with independent noise and persistent sensor bias. The structure is explicitly known; the CSV is a **synthetic positive control**, not a real dataset or evidence of causal discovery. `configs/data/redundant_sensor_control.yaml` fixes the same 96-step lookback/horizon and chronological hourly 12/4/4-month split. The generated file hash is `e19c7a31d542baf0c6fc9368eb5e0457bfeda227963e89fdfcb8e51a42968fa3` for seed 2026. Only training and validation are used in the following screen.
+
+The same fixed ridge feasibility gate now passes: all-input ID OT MSE **0.429**, all-input OT-outage MSE **1.504**, other-sensor-only MSE **0.475**, and constant-zero MSE **1.455** on later validation. The outage hurts the normal model by 3.51× while other sensors retain useful forecast information. This validates the *task setup*, not the CausalTSF-Repair method. The synthetic generator and this screening outcome must be presented as a positive control alongside the failed ETTm2 real-data screen, never as independent real-world confirmation.
+
+The matched research scripts now accept a dataset configuration through `--data-config` for `--phase research-next`; default ETTh1 behavior is unchanged. A one-epoch/two-batch local smoke completed verification, recoverability training, and all three representation variants on the generated CSV. Its model scores are wiring checks only. [Run_Redundant_Control_Colab.ipynb](../notebooks/Run_Redundant_Control_Colab.ipynb) clones `v2-impls`, generates the CSV, checks the ridge gate again, trains seeds 42 and 43 with full budgets, and downloads one result ZIP. **The full GPU run has not been executed.** The notebook does not yet evaluate the live monitor or repair against raw-gated and no-repair controls; those are later acceptance gates before a self-repair claim.
+
 ## Independent ETTm2 feasibility gate
 
 **Previous way:** the ETTh1 replacement-proxy task masked OT history, and other observed channels predicted future OT poorly. The sensor-loss repair hypothesis therefore lacked a recoverable target. The previous fault screen used the same ETTh1 model and did not solve this information problem.

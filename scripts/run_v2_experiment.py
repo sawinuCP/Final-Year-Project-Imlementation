@@ -104,6 +104,8 @@ def main() -> None:
     parser.add_argument("--cue-mode", choices=("add", "replace"), default="add")
     parser.add_argument("--shift-steps", type=int, default=48)
     parser.add_argument("--run-dir", type=Path, default=None)
+    parser.add_argument("--data-config", type=Path, default=Path("configs/data/etth1.yaml"),
+                        help="Dataset for research-next; other phases retain ETTh1 behavior")
     args = parser.parse_args()
 
     run_dir = (args.run_dir or ROOT / "runs" / f"v2_seed_{args.seed}").resolve()
@@ -116,6 +118,7 @@ def main() -> None:
     env["FYP_SHIFT_MODE"] = args.shift_mode
     env["FYP_CUE_MODE"] = args.cue_mode
     env["FYP_CIRCULAR_SHIFT_STEPS"] = str(args.shift_steps)
+    env["FYP_DATA_CONFIG"] = str(args.data_config)
     os.environ["FYP_SENSOR_LOSS"] = env["FYP_SENSOR_LOSS"]
     os.environ["FYP_SHIFT_MODE"] = env["FYP_SHIFT_MODE"]
     os.environ["FYP_CUE_MODE"] = env["FYP_CUE_MODE"]
@@ -128,6 +131,10 @@ def main() -> None:
 
     import torch
 
+    import yaml
+    data_cfg = yaml.safe_load(args.data_config.read_text(encoding="utf-8"))["data"]
+    if args.data_config != Path("configs/data/etth1.yaml") and args.phase != "research-next":
+        raise ValueError("Custom data config is currently supported only for research-next")
     manifest = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "seed": args.seed,
@@ -141,9 +148,10 @@ def main() -> None:
         "torch": torch.__version__,
         "cuda_available": torch.cuda.is_available(),
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
-        "config_sha256": sha256_file(ROOT / "configs/data/etth1.yaml"),
+        "data_config": str(args.data_config),
+        "config_sha256": sha256_file(args.data_config),
         "shortcut_sha256": sha256_file(ROOT / "configs/shortcuts/sine_hum.yaml"),
-        "data_sha256": sha256_file(ROOT / "data/raw/ETTh1.csv"),
+        "data_sha256": sha256_file(Path(data_cfg["raw_path"])),
     }
     try:
         manifest["git_commit"] = subprocess.check_output(

@@ -12,9 +12,9 @@ import os
 from pathlib import Path
 
 try:
-    from _project_root import setup, limit_batches, batch_count
+    from _project_root import setup, limit_batches, batch_count, research_dataset_kwargs
 except ModuleNotFoundError:
-    from scripts._project_root import setup, limit_batches, batch_count
+    from scripts._project_root import setup, limit_batches, batch_count, research_dataset_kwargs
 
 setup()
 
@@ -158,8 +158,9 @@ def main():
     injector = build_shortcut_injector()
     if injector.cue_mode != "replace" or not injector.mask_target_history:
         raise ValueError("This comparison requires replacement cue and masked OT history")
-    train_dataset = ETTh1Dataset(flag="train")
-    val_dataset = ETTh1Dataset(flag="val")
+    dataset_kwargs = research_dataset_kwargs()
+    train_dataset = ETTh1Dataset(flag="train", **dataset_kwargs)
+    val_dataset = ETTh1Dataset(flag="val", **dataset_kwargs)
     start = len(val_dataset) // 2 + val_dataset.seq_len + val_dataset.pred_len
     validation = DataLoader(Subset(val_dataset, range(start, len(val_dataset))), batch_size=32)
     results = {}
