@@ -16,6 +16,8 @@ A deterministic synthetic **positive control** passes that feasibility gate: a t
 
 A CPU audit of those checkpoints found that a fixed linear probe on `Z_e` predicts mean future OT better than the same probe on `Z_inv` in both seeds (0.385/0.400 versus 0.500/0.510 later-validation MSE). This is evidence that useful signal reaches `Z_e`; it is not a full-horizon or causal result. The next experiment now has written candidate routes, simple baselines, acceptance thresholds and stopping rules before another GPU run.
 
+The saved-checkpoint full-horizon comparison is now implemented and CPU smoke checked. Its one-cell Colab notebook accepts the prior full results ZIP, reuses both no-PICA representations, and trains combined-latent, proxy-dropout and raw sensor controls without repeating Stage 1. The next full GPU results are **pending**; quick smoke numbers must not be used as evidence. See [research decision plan](RESEARCH_DECISION_PLAN.md) for the predeclared screen.
+
 ## What remains, in order
 
 | Milestone | Concrete deliverable | Current state |

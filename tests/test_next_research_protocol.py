@@ -3,6 +3,7 @@
 import torch
 
 from scripts.probe_recoverability import masked_view
+from scripts.compare_signal_preserving_routes import observed, train_view
 from src.data_engine.shortcut_injector import SyntheticShortcutInjector
 from src.stage1_state_constructor.viae_module import ActiveVIAE
 
@@ -33,3 +34,19 @@ def test_no_pica_keeps_encoder_parameter_count_but_changes_input_projection():
     z_identity = identity.encode(x, deterministic=True)[0]
     assert sum(p.numel() for p in pica.parameters()) == sum(p.numel() for p in identity.parameters())
     assert not torch.allclose(z_pica, z_identity)
+
+
+def test_whole_proxy_dropout_preserves_other_sensors_and_hidden_target():
+    injector = SyntheticShortcutInjector(channel_idx=0)
+    injector.cue_mode = "replace"
+    injector.mask_target_history = True
+    x = torch.randn(3, 96, 7)
+    kept = train_view(x, injector, dropout=True, probability=0.0)
+    dropped = train_view(x, injector, dropout=True, probability=1.0)
+    assert torch.allclose(kept, observed(x, injector, "id"))
+    assert torch.count_nonzero(dropped[..., 0]) == 0
+    assert torch.count_nonzero(dropped[..., -1]) == 0
+    assert torch.allclose(dropped[..., 1:-1], kept[..., 1:-1])
+    shifted = observed(x, injector, "inversion")
+    shifted[..., 0] = 0.0
+    assert torch.allclose(shifted, dropped)
