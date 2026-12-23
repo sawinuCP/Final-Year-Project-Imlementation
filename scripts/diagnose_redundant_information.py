@@ -79,6 +79,28 @@ def projection_audit(record: dict, train_dataset: ETTh1Dataset, target_idx: int)
             "note": "Clean training data; covariance-direction diagnostic, not causal identification."}
 
 
+def oracle_decoder_audit(record: dict, loader: DataLoader, target_idx: int, device: torch.device) -> dict:
+    """Can true future latents reconstruct the clean forecast target?"""
+    viae = ActiveVIAE(projection_mode=record["projection_mode"]).to(device).eval()
+    viae.load_state_dict(record["viae"])
+    hypernet = HypernetworkController(modulation_dims=[64], hidden_dim=64).to(device).eval()
+    hypernet.load_state_dict(record["hypernet"])
+    inv_error, both_error, count = 0.0, 0.0, 0
+    with torch.no_grad():
+        modulation = hypernet(torch.tensor([[1.0]], device=device))
+        for _, y, _ in loader:
+            y = y.to(device)
+            z_inv, _, _, z_e, _, _ = viae.encode(y, modulation, deterministic=True)
+            inv = viae.decode(z_inv, None)[..., target_idx]
+            both = viae.decode(z_inv, z_e)[..., target_idx]
+            target = y[..., target_idx]
+            inv_error += (inv - target).square().sum().item()
+            both_error += (both - target).square().sum().item()
+            count += target.numel()
+    return {"inv_only_ot_mse": inv_error / count, "inv_plus_e_ot_mse": both_error / count,
+            "note": "Uses true future inputs to test decoder compatibility; this is an oracle diagnostic, not a deployable forecast."}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint-dir", type=Path, required=True)
@@ -118,6 +140,7 @@ def main() -> None:
             np.concatenate((train_features["z_inv"], train_features["z_e"]), axis=1), train_y,
             np.concatenate((val_features["z_inv"], val_features["z_e"]), axis=1), val_y)
         output["variants"][name] = {"projection": projection_audit(record, train, injector.target_idx),
+                                    "oracle_decoder": oracle_decoder_audit(record, val_loader, injector.target_idx, device),
                                     "routes": routes}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, indent=2), encoding="utf-8")

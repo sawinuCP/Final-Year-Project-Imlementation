@@ -1,5 +1,17 @@
 # V2 implementation log and research protocol
 
+## Signal-route ZIP reviewed; synthetic-task stop decision
+
+**Previous way:** the full combined-latent and dropout study was prepared but unmeasured. The route was described as a test of whether `Z_e` could improve forecasting.
+
+**Current evidence:** the user-provided `causaltsf_signal_routes_results.zip` passes CRC, contains two full 15-epoch runs from `7fa964b`, and reproduces the earlier no-PICA checkpoint scores on the identical generated CSV hash. The predeclared latent screen failed in both seeds: direct `Z_inv + Z_e` scored ID/inversion OT MSE **1.494/0.832** and **1.473/0.843**; 50% proxy dropout improved these to **1.151/0.635** and **1.221/0.687**, still above the allowed ID and inversion limits. The raw proxy model scored **0.337/4.196** and **0.372/4.066**; raw whole-proxy dropout **0.468/0.568** and **0.539/0.654**; raw other-sensor-only **0.542/0.542** and **0.502/0.502**. These are later-validation full-horizon results for seeds 42/43, not test scores.
+
+**Root cause audit:** Stage 1 trains `dec_inv(Z_inv)` against clean input but `dec_inv(Z_inv) + dec_e(Z_e)` against observed input with OT masked. `LatentPatchTST` forecasts each latent coordinate independently, so appending `Z_e` did not let it inform `Z_inv`; it only added `dec_e` at output. `scripts/diagnose_redundant_information.py` now measures true-future-latent decoder compatibility. On the saved no-PICA checkpoints, clean future OT oracle reconstruction MSE was **0.0328/0.0360** with `Z_inv` alone and **1.304/1.345** after adding `Z_e`. Thus the combined-route failure is partly an **objective/decoder mismatch**, not evidence that `Z_e` has no useful information. The combined-route description is corrected in [signal-route results](SIGNAL_ROUTES_RESULT_AND_DECISION.md).
+
+**Simple-control check:** new `scripts/evaluate_sensor_consistency_fallback.py` uses only the observed proxy and the two known redundant sensors. Its threshold comes from early ID validation; later inversion-vs-ID AUROC was **1.0** in both seeds, with **100%** inversion flags and **7.9%** later ID flags. Raw-gated sensor-only fallback scored normal/inversion OT MSE **0.370/0.542** and **0.368/0.502**. This easy synthetic sensor-consistency signal is a limitation of the task, not a general OOD detector.
+
+**Decision:** stop GPU model iteration on the same synthetic inversion. Next screen an independent real sensor dataset for recoverability and a nontrivial fault, then build a *true cross-channel fusion input* to predict `Z_inv` and decode clean future OT through `dec_inv` only if the task passes. Full rationale, source options and limits are in [signal-route results](SIGNAL_ROUTES_RESULT_AND_DECISION.md). The user does not need to run Colab for this next feasibility step.
+
 ## Saved-checkpoint signal-preservation experiment prepared
 
 **Previous way:** another full Colab study would repeat all three 20-epoch Stage 1 and 15-epoch Stage 2 representation ablations before answering whether a combined latent route or simple proxy dropout helps. The archived full no-PICA checkpoints already contain the representation and `Z_inv`-only forecaster needed as a fixed reference.

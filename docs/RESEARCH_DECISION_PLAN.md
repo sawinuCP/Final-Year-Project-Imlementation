@@ -1,6 +1,6 @@
 # Research decision plan after the redundant-sensor study
 
-Updated 2026-12-23. This is the development plan for `v2-impls`, based on the archived two-seed Colab results and a CPU audit of their saved checkpoints. It separates measured results, plausible explanations, and untested ideas. The **final research question** is whether a forecast system can detect a broken shortcut and reduce forecast error at inference time while retaining real predictive signal, with a measured advantage over simple robust alternatives.
+Updated after the signal-route results. This is the development plan for `v2-impls`, based on archived two-seed Colab results and CPU checkpoint replays. The current decision and full numbers are in [signal-route results](SIGNAL_ROUTES_RESULT_AND_DECISION.md). It separates measured results, plausible explanations, and untested ideas. The **final research question** is whether a forecast system can detect a broken shortcut and reduce forecast error at inference time while retaining real predictive signal, with a measured advantage over simple robust alternatives.
 
 ## Where the project stands
 
@@ -47,4 +47,4 @@ Ranks 1–2 are the next model study. Rank 3 is conditional: if simple dropout/f
 
 ## Immediate action
 
-The information audit and **full-horizon combined-latent, sensor-only and whole-proxy-dropout comparisons** are implemented and CPU smoke checked. The next run is [the one-cell signal-route Colab notebook](../notebooks/Run_Signal_Preserving_Routes_Colab.ipynb), which reuses the two full saved no-PICA checkpoints from the prior results ZIP. The user runs it with a GPU and returns its ZIP. We then apply the fixed screens above before developing a live gate. No test split is needed for this decision.
+The signal-route notebook was run in full for seeds 42 and 43. Neither combined latent route passed the predeclared normal or inverted-proxy screens. An oracle decoder check showed that directly adding `Z_e` severely damages clean OT reconstruction, and a cheap raw sensor-consistency gate plus sensor-only fallback handled the synthetic inversion much better. **Do not request another Colab run on this synthetic task now.** The next work is an independent real-sensor task feasibility screen and, only if that passes, a correctly fused latent-input route with clean-target decoding. See [signal-route results](SIGNAL_ROUTES_RESULT_AND_DECISION.md) for numbers and limits.
