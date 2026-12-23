@@ -4,6 +4,7 @@ from scripts.run_pems_bay_routes import (
     HORIZON, LOOKBACK, RawForecaster, TwoBranchForecaster,
     route_input, training_view,
 )
+from scripts.replay_pems_stuck_variance_gate import target_history_variance
 
 
 def test_route_shapes_and_neighbor_independence():
@@ -26,3 +27,12 @@ def test_target_dropout_only_changes_target_history(monkeypatch):
     assert torch.equal(changed[1, :, 0], original[1, :, 0])
     assert torch.equal(changed[:, :, 1:], original[:, :, 1:])
     assert torch.equal(x, original.reshape(3, -1))
+
+
+def test_stuck_history_has_zero_variance():
+    history = torch.zeros(2, LOOKBACK, 7)
+    history[0, :, 0] = torch.arange(LOOKBACK)
+    history[1, :, 0] = 3.0
+    variance = target_history_variance(history.reshape(2, -1).numpy(), 7)
+    assert variance[0] > 0
+    assert variance[1] == 0
