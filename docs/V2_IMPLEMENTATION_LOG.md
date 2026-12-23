@@ -1,5 +1,15 @@
 # V2 implementation log and research protocol
 
+## METR-LA independent recoverability screen
+
+**Previous way:** ETTh1 and ETTm2 did not pass the complete target-history-outage recoverability check, while the transparent synthetic control passed but was solved by a cheap sensor-consistency gate. Training another latent model on that same inversion would not address external validity.
+
+**Current way:** I obtained a public real METR-LA traffic-speed CSV and the original DCRNN sensor-distance table, verified their SHA-256 hashes, and added `scripts/screen_metr_la_feasibility.py`. It uses the standard 12-step traffic horizon, a 70/10/20 chronological split, six graph-nearest sensors, train-only scaling and causal input filling, and a fixed ridge baseline. The first eight train-eligible target sensors were screened on **early validation** only. The best passing early target, sensor `773869`, was then audited on separated **later validation**; no test period was scored. The full protocol, source links and limitations are in [METR-LA feasibility](METR_LA_FEASIBILITY.md).
+
+For the selected target, later-validation standardized OT MSE was **0.361** for a full normal input, **0.575** when that trained model lost target history, **0.375** for a separately trained six-neighbor-only model, and **1.454** for a constant train-mean forecast. Thus the real observations provide a recoverable target-history outage with a 1.59× full-model failure. This validates a *candidate task*, not CausalTSF-Repair. The outage is artificial and obvious to detect.
+
+**Follow-on fault screen:** `scripts/screen_metr_la_faults.py` fixed a two-step lag, +5 mph offset, and stuck-at-first-reading fault before scoring. Only the stuck-at fault crossed the 1.5× full-model damage rule on early validation (1.527×). On separated later validation it reached **1.39×** (0.361 normal to 0.502 fault), **below** the same confirmation rule. Neighbor-only was 0.375. A raw detector plus neighbor fallback reduced fault MSE to 0.395 but had AUROC 0.459, so it did not reliably classify faulty windows. **No GPU run is justified for this fault.** The next bounded step is one independent dataset/task screen, then either a properly fused latent method or a narrower negative-result dissertation claim. See [METR-LA feasibility](METR_LA_FEASIBILITY.md).
+
 ## Signal-route ZIP reviewed; synthetic-task stop decision
 
 **Previous way:** the full combined-latent and dropout study was prepared but unmeasured. The route was described as a test of whether `Z_e` could improve forecasting.
@@ -302,3 +312,10 @@ The CPU smoke used one epoch and two batches per training/evaluation loader. It 
 7. **Ablations/generalization:** run no PICA, no consistency, no Markov, fixed beta, no gate, no projection, and random/oracle direction. Repeat on another dataset and shift mechanism if time permits.
 
 The report and presentation should describe the current version as **a controlled, training-intervention-based latent repair hypothesis**. It is not yet a general causal self-healing result, and the current false-alarm outcome is part of the research evidence rather than something to hide.
+## Real traffic sensor screens after the signal-route result
+
+**Previous way:** the synthetic redundant-sensor task was the only setting where another sensor could supply enough information after the shortcut failed. METR-LA and PEMS-BAY were named as possibilities but had no measured target/fault protocol. Repeating a GPU model study without a damaging, recoverable real-sensor task would not answer the research question.
+
+**Current way:** `scripts/screen_metr_la_feasibility.py` uses chronological train/validation/test splits, training-only scaling, graph-nearest neighbor selection, and a fixed 12-step history/forecast ridge comparison. `scripts/screen_metr_la_faults.py` applies three history-only faults in a fixed order and compares a train-fitted raw detector plus neighbor-only fallback with full and neighbor-only forecasts. The scripts support METR-LA and PEMS-BAY with the same rule and leave both test periods unopened. Unit checks cover causal filling, time-major target masking, and target-only faults. The downloaded data and JSON outputs stay under ignored `data/raw/` and `runs/`.
+
+METR-LA target `773869` was recoverable, but its early-selected stuck fault raised later MSE only 1.39× normal, below the predeclared 1.5× confirmation rule; see [METR-LA feasibility](METR_LA_FEASIBILITY.md). The one permitted additional screen, [PEMS-BAY](PEMS_BAY_FEASIBILITY.md), selected target `400069` and its fixed stuck fault raised later MSE **2.58×** (0.106 to 0.273). Neighbors alone scored 0.165; the raw-gated fallback scored 0.193 under fault and 0.114 normally. Raw detection AUROC was only 0.542. This justifies a bounded PEMS-BAY model comparison, not a claim that CausalTSF-Repair already detects or repairs faults. The next implementation must freeze the latent route, simple dropout and raw controls before another Colab run.
