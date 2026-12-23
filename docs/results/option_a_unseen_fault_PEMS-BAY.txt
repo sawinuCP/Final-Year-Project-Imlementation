@@ -1,0 +1,7 @@
+PEMS-BAY groups>=10%: 7 {0: 8.4, 1: 7.8, 2: 23.2, 3: 12.2, 4: 11.7, 5: 5.6, 6: 26.5, 7: 31.9, 8: 11.9, 9: 14.7} {'median_of_masks', 'fault_augmentation'}
+                    drift  noise  offset  outage  spike  stuck
+full                0.968  0.691   0.864   0.624  0.963  0.550
+sensor_dropout      0.912  0.680   0.795   0.552  0.961  0.532
+fault_augmentation  0.646  0.593   0.640   0.603  0.681  0.547
+median_of_masks     0.912  0.662   0.778   0.562  0.953  0.531
+perfect_finder      0.534  0.530   0.533   0.541  0.533  0.532
