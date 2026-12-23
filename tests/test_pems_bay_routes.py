@@ -1,5 +1,7 @@
 import torch
+import numpy as np
 
+from scripts.audit_pems_bay_multifault import CASES, apply_case
 from scripts.run_pems_bay_routes import (
     HORIZON, LOOKBACK, RawForecaster, TwoBranchForecaster,
     route_input, training_view,
@@ -36,3 +38,14 @@ def test_stuck_history_has_zero_variance():
     variance = target_history_variance(history.reshape(2, -1).numpy(), 7)
     assert variance[0] > 0
     assert variance[1] == 0
+
+
+def test_multifault_cases_change_only_target_and_are_repeatable():
+    x = np.arange(3 * LOOKBACK * 7, dtype=np.float32).reshape(3, -1)
+    original = x.reshape(3, LOOKBACK, 7)
+    for case in CASES:
+        changed = apply_case(x, case, 7).reshape(3, LOOKBACK, 7)
+        assert np.array_equal(changed[:, :, 1:], original[:, :, 1:])
+        assert np.array_equal(changed, apply_case(x, case, 7).reshape(3, LOOKBACK, 7))
+    assert np.array_equal(x.reshape(3, LOOKBACK, 7), original)
+    assert np.all(apply_case(x, "outage_full", 7).reshape(3, LOOKBACK, 7)[:, :, 0] == 0)

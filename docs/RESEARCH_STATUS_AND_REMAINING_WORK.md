@@ -26,6 +26,8 @@ The full [PEMS-BAY route comparison](PEMS_BAY_ROUTES_RESULT_AND_DECISION.md) is 
 
 A later saved-checkpoint diagnostic found that this injected stuck fault is **trivially visible in the input history**. Target-history variance alone reached AUROC 1.0 on later validation, with 100% fault flags and 0.39% normal flags. Routing the saved full model to the saved neighbor model when flagged scored normal MSE 0.084/0.083 and fault MSE 0.111/0.108. This is exploratory development evidence, not independent confirmation. It means this selected fault is inadequate as primary evidence for a distinctive latent self-repair contribution; further projector work on it is not justified.
 
+A [predeclared multi-fault CPU audit](PEMS_BAY_MULTIFAULT_AUDIT_RESULT.md) now replays the saved models under offset, ramp, noise, spike, lag, partial stuck, full outage and the known full-stuck reference. Across the eight faults, target-dropout MLP mean MSE was 0.113/0.121 and always-neighbor was 0.111/0.108; full input was 0.262/0.294. Both simple gates missed damaging value faults. This identifies a clean-accuracy/fault-robustness trade-off, but it does not validate a proposed solution or independent generalization. Next work is a **frozen method and transfer protocol**, not another projector tweak on one selected fault.
+
 ## What remains, in order
 
 | Milestone | Concrete deliverable | Current state |
