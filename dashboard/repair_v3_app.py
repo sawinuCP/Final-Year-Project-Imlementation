@@ -23,7 +23,7 @@ from src.repair_v3.model import StateForecaster
 from src.repair_v3.task import CHANNELS, CUE, TARGET, observe, sensor_fault
 
 MODELS = ROOT / "dashboard" / "repair_v3_models"
-RESULTS = ROOT / "docs" / "results" / "repair_v3_test_summary.json"
+RESULTS = ROOT / "docs" / "results"
 CONDITIONS = {
     "Normal": None,
     "Shortcut breaks: sign flips": "sign_flip",
@@ -136,17 +136,17 @@ with live:
     y.caption("Reported HUFL carries the oil-temperature proxy on top of the true load.")
 
 with results_tab:
-    if not RESULTS.exists():
-        st.info("The final test summary has not been created yet.")
-    else:
-        summary = json.loads(RESULTS.read_text(encoding="utf-8"))
+    for title, name in (("Main test: oil-temperature sensor lost", "repair_v3_test_summary.json"),
+                        ("Easier test: oil-temperature sensor noisy but working", "repair_v3_test_summary_noisy_ot.json")):
+        summary = json.loads((RESULTS / name).read_text(encoding="utf-8"))
         breaks = [c for c in summary["alarm_rate"] if c.startswith("shortcut:")]
         faults = [c for c in summary["alarm_rate"] if c.startswith("fault:")]
         table = pd.DataFrame([{"Method": ROUTE_NAMES[r], "Normal": v["normal"], "Shortcut breaks": np.mean([v[c] for c in breaks]),
                                "Other sensor faults": np.mean([v[c] for c in faults])} for r, v in summary["ot_mse"].items()])
-        st.subheader(f"Oil-temperature error, mean of {len(summary['seeds'])} seeds")
+        st.subheader(title)
         st.dataframe(table.sort_values("Shortcut breaks").round(3), hide_index=True, width="stretch")
-        st.caption("Mean squared error on standardized data. Lower is better.")
-        st.subheader("Pass rules fixed before the test")
-        st.dataframe(pd.DataFrame([{"Rule": k[2:].replace("_", " ").capitalize(), "Result": "Pass" if v else "Fail"}
-                                   for k, v in summary["rules"].items()]), hide_index=True, width="stretch")
+        st.caption(f"Oil-temperature mean squared error on standardized data, mean of {len(summary['seeds'])} seeds. Lower is better.")
+        if name == "repair_v3_test_summary.json":
+            st.markdown("**Pass rules fixed before the test**")
+            st.dataframe(pd.DataFrame([{"Rule": k[2:].replace("_", " ").capitalize(), "Result": "Pass" if v else "Fail"}
+                                       for k, v in summary["rules"].items()]), hide_index=True, width="stretch")

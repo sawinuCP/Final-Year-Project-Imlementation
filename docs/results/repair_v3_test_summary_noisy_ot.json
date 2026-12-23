@@ -1,0 +1,492 @@
+{
+ "seeds": [
+  42,
+  100,
+  2024,
+  7,
+  999
+ ],
+ "split": "test",
+ "ot_bias": 0.3,
+ "scored_windows": 1393,
+ "ot_mse": {
+  "self_repair": {
+   "normal": 0.2097,
+   "shortcut:sign_flip": 1.7832,
+   "shortcut:inversion": 0.2085,
+   "shortcut:lagged_inversion": 0.2074,
+   "shortcut:proxy_lost": 0.235,
+   "fault:outage": 0.4429,
+   "fault:stuck": 0.2493,
+   "fault:offset": 0.5732,
+   "fault:drift": 0.4304,
+   "fault:noise": 0.4114,
+   "fault:spike": 0.2102
+  },
+  "no_repair": {
+   "normal": 0.2097,
+   "shortcut:sign_flip": 0.2415,
+   "shortcut:inversion": 0.2481,
+   "shortcut:lagged_inversion": 0.2474,
+   "shortcut:proxy_lost": 0.2089,
+   "fault:outage": 0.4153,
+   "fault:stuck": 0.2441,
+   "fault:offset": 0.5381,
+   "fault:drift": 0.4168,
+   "fault:noise": 0.2239,
+   "fault:spike": 0.202
+  },
+  "random_suspect": {
+   "normal": 0.2097,
+   "shortcut:sign_flip": 0.9178,
+   "shortcut:inversion": 0.9475,
+   "shortcut:lagged_inversion": 0.9361,
+   "shortcut:proxy_lost": 0.2137,
+   "fault:outage": 0.5476,
+   "fault:stuck": 0.4146,
+   "fault:offset": 1.1628,
+   "fault:drift": 0.7674,
+   "fault:noise": 0.4549,
+   "fault:spike": 0.3278
+  },
+  "perfect_finder": {
+   "normal": 0.2097,
+   "shortcut:sign_flip": 0.2087,
+   "shortcut:inversion": 0.2085,
+   "shortcut:lagged_inversion": 0.2074,
+   "shortcut:proxy_lost": 0.2085,
+   "fault:outage": 0.4315,
+   "fault:stuck": 0.4092,
+   "fault:offset": 0.4082,
+   "fault:drift": 0.422,
+   "fault:noise": 0.412,
+   "fault:spike": 0.432
+  },
+  "state_model_alone": {
+   "normal": 0.2309,
+   "shortcut:sign_flip": 0.4067,
+   "shortcut:inversion": 0.4032,
+   "shortcut:lagged_inversion": 0.4027,
+   "shortcut:proxy_lost": 0.2366,
+   "fault:outage": 0.4479,
+   "fault:stuck": 0.3134,
+   "fault:offset": 0.8686,
+   "fault:drift": 0.578,
+   "fault:noise": 0.2527,
+   "fault:spike": 0.2224
+  },
+  "training_mean": {
+   "normal": 1.9177,
+   "shortcut:sign_flip": 1.9177,
+   "shortcut:inversion": 1.9177,
+   "shortcut:lagged_inversion": 1.9177,
+   "shortcut:proxy_lost": 1.9177,
+   "fault:outage": 1.9177,
+   "fault:stuck": 1.9177,
+   "fault:offset": 1.9177,
+   "fault:drift": 1.9177,
+   "fault:noise": 1.9177,
+   "fault:spike": 1.9177
+  },
+  "fault_augmentation": {
+   "normal": 0.1689,
+   "shortcut:sign_flip": 0.1898,
+   "shortcut:inversion": 0.1911,
+   "shortcut:lagged_inversion": 0.1887,
+   "shortcut:proxy_lost": 0.1671,
+   "fault:outage": 0.3778,
+   "fault:stuck": 0.1909,
+   "fault:offset": 0.4877,
+   "fault:drift": 0.3111,
+   "fault:noise": 0.1851,
+   "fault:spike": 0.163
+  }
+ },
+ "all_sensor_mse": {
+  "self_repair": {
+   "normal": 0.4868,
+   "shortcut:sign_flip": 0.7693,
+   "shortcut:inversion": 0.5525,
+   "shortcut:lagged_inversion": 0.5523,
+   "shortcut:proxy_lost": 0.4347,
+   "fault:outage": 0.606,
+   "fault:stuck": 0.5695,
+   "fault:offset": 0.6106,
+   "fault:drift": 0.5971,
+   "fault:noise": 0.5871,
+   "fault:spike": 0.5349
+  },
+  "no_repair": {
+   "normal": 0.4868,
+   "shortcut:sign_flip": 0.4495,
+   "shortcut:inversion": 0.4402,
+   "shortcut:lagged_inversion": 0.44,
+   "shortcut:proxy_lost": 0.4301,
+   "fault:outage": 0.5813,
+   "fault:stuck": 0.5746,
+   "fault:offset": 0.591,
+   "fault:drift": 0.5708,
+   "fault:noise": 0.5004,
+   "fault:spike": 0.4977
+  },
+  "random_suspect": {
+   "normal": 0.4868,
+   "shortcut:sign_flip": 0.6223,
+   "shortcut:inversion": 0.6199,
+   "shortcut:lagged_inversion": 0.6184,
+   "shortcut:proxy_lost": 0.4316,
+   "fault:outage": 0.6294,
+   "fault:stuck": 0.6279,
+   "fault:offset": 0.7405,
+   "fault:drift": 0.6622,
+   "fault:noise": 0.6033,
+   "fault:spike": 0.5588
+  },
+  "perfect_finder": {
+   "normal": 0.4868,
+   "shortcut:sign_flip": 0.5525,
+   "shortcut:inversion": 0.5525,
+   "shortcut:lagged_inversion": 0.5523,
+   "shortcut:proxy_lost": 0.5527,
+   "fault:outage": 0.5896,
+   "fault:stuck": 0.5861,
+   "fault:offset": 0.586,
+   "fault:drift": 0.5876,
+   "fault:noise": 0.5873,
+   "fault:spike": 0.589
+  },
+  "state_model_alone": {
+   "normal": 0.4831,
+   "shortcut:sign_flip": 0.4844,
+   "shortcut:inversion": 0.4754,
+   "shortcut:lagged_inversion": 0.4749,
+   "shortcut:proxy_lost": 0.4468,
+   "fault:outage": 0.5743,
+   "fault:stuck": 0.5834,
+   "fault:offset": 0.6727,
+   "fault:drift": 0.5896,
+   "fault:noise": 0.4994,
+   "fault:spike": 0.4958
+  },
+  "training_mean": {
+   "normal": 1.1099,
+   "shortcut:sign_flip": 1.1099,
+   "shortcut:inversion": 1.1099,
+   "shortcut:lagged_inversion": 1.1099,
+   "shortcut:proxy_lost": 1.1099,
+   "fault:outage": 1.1099,
+   "fault:stuck": 1.1099,
+   "fault:offset": 1.1099,
+   "fault:drift": 1.1099,
+   "fault:noise": 1.1099,
+   "fault:spike": 1.1099
+  },
+  "fault_augmentation": {
+   "normal": 0.4945,
+   "shortcut:sign_flip": 0.429,
+   "shortcut:inversion": 0.4286,
+   "shortcut:lagged_inversion": 0.4281,
+   "shortcut:proxy_lost": 0.4367,
+   "fault:outage": 0.5888,
+   "fault:stuck": 0.5765,
+   "fault:offset": 0.5319,
+   "fault:drift": 0.5089,
+   "fault:noise": 0.5101,
+   "fault:spike": 0.5045
+  }
+ },
+ "ot_correlation": {
+  "self_repair": {
+   "normal": 0.5081,
+   "shortcut:sign_flip": -0.3029,
+   "shortcut:inversion": 0.4592,
+   "shortcut:lagged_inversion": 0.4665,
+   "shortcut:proxy_lost": 0.4187,
+   "fault:outage": 0.2842,
+   "fault:stuck": 0.4606,
+   "fault:offset": 0.3158,
+   "fault:drift": 0.2744,
+   "fault:noise": 0.261,
+   "fault:spike": 0.4538
+  },
+  "no_repair": {
+   "normal": 0.5081,
+   "shortcut:sign_flip": 0.4077,
+   "shortcut:inversion": 0.3964,
+   "shortcut:lagged_inversion": 0.4051,
+   "shortcut:proxy_lost": 0.4785,
+   "fault:outage": 0.2904,
+   "fault:stuck": 0.4661,
+   "fault:offset": 0.3397,
+   "fault:drift": 0.3467,
+   "fault:noise": 0.4767,
+   "fault:spike": 0.4863
+  },
+  "random_suspect": {
+   "normal": 0.5081,
+   "shortcut:sign_flip": -0.0025,
+   "shortcut:inversion": -0.0081,
+   "shortcut:lagged_inversion": -0.0181,
+   "shortcut:proxy_lost": 0.4669,
+   "fault:outage": 0.216,
+   "fault:stuck": 0.3109,
+   "fault:offset": 0.2019,
+   "fault:drift": 0.1878,
+   "fault:noise": 0.2497,
+   "fault:spike": 0.3197
+  },
+  "perfect_finder": {
+   "normal": 0.5081,
+   "shortcut:sign_flip": 0.4634,
+   "shortcut:inversion": 0.4592,
+   "shortcut:lagged_inversion": 0.4665,
+   "shortcut:proxy_lost": 0.4729,
+   "fault:outage": 0.2302,
+   "fault:stuck": 0.265,
+   "fault:offset": 0.2625,
+   "fault:drift": 0.2397,
+   "fault:noise": 0.2605,
+   "fault:spike": 0.2494
+  },
+  "state_model_alone": {
+   "normal": 0.4556,
+   "shortcut:sign_flip": 0.1559,
+   "shortcut:inversion": 0.1668,
+   "shortcut:lagged_inversion": 0.1697,
+   "shortcut:proxy_lost": 0.4093,
+   "fault:outage": 0.2437,
+   "fault:stuck": 0.3869,
+   "fault:offset": 0.3329,
+   "fault:drift": 0.3227,
+   "fault:noise": 0.4324,
+   "fault:spike": 0.4357
+  },
+  "training_mean": {
+   "normal": 0.0,
+   "shortcut:sign_flip": 0.0,
+   "shortcut:inversion": 0.0,
+   "shortcut:lagged_inversion": 0.0,
+   "shortcut:proxy_lost": 0.0,
+   "fault:outage": 0.0,
+   "fault:stuck": 0.0,
+   "fault:offset": 0.0,
+   "fault:drift": 0.0,
+   "fault:noise": 0.0,
+   "fault:spike": 0.0
+  },
+  "fault_augmentation": {
+   "normal": 0.503,
+   "shortcut:sign_flip": 0.4321,
+   "shortcut:inversion": 0.4266,
+   "shortcut:lagged_inversion": 0.436,
+   "shortcut:proxy_lost": 0.4856,
+   "fault:outage": 0.2824,
+   "fault:stuck": 0.4689,
+   "fault:offset": 0.3302,
+   "fault:drift": 0.332,
+   "fault:noise": 0.4794,
+   "fault:spike": 0.4897
+  }
+ },
+ "alarm_rate": {
+  "normal": 0.0,
+  "shortcut:sign_flip": 0.9953,
+  "shortcut:inversion": 1.0,
+  "shortcut:lagged_inversion": 1.0,
+  "shortcut:proxy_lost": 0.0093,
+  "fault:outage": 0.5665,
+  "fault:stuck": 0.5381,
+  "fault:offset": 0.5555,
+  "fault:drift": 0.7222,
+  "fault:noise": 0.9977,
+  "fault:spike": 0.5854
+ },
+ "right_sensor_rate": {
+  "shortcut:sign_flip": 0.6903,
+  "shortcut:inversion": 1.0,
+  "shortcut:lagged_inversion": 1.0,
+  "shortcut:proxy_lost": 0.1163,
+  "fault:outage": 0.4102,
+  "fault:stuck": 0.4747,
+  "fault:offset": 0.5676,
+  "fault:drift": 0.6787,
+  "fault:noise": 0.9994,
+  "fault:spike": 0.8907
+ },
+ "coverage90_before": {
+  "normal": 0.9023,
+  "shortcut:sign_flip": 0.8788,
+  "shortcut:inversion": 0.8725,
+  "shortcut:lagged_inversion": 0.8749,
+  "shortcut:proxy_lost": 0.9034,
+  "fault:outage": 0.7946,
+  "fault:stuck": 0.8727,
+  "fault:offset": 0.7334,
+  "fault:drift": 0.7762,
+  "fault:noise": 0.8884,
+  "fault:spike": 0.908
+ },
+ "coverage90_after": {
+  "normal": 0.9023,
+  "shortcut:sign_flip": 0.7651,
+  "shortcut:inversion": 0.9191,
+  "shortcut:lagged_inversion": 0.9191,
+  "shortcut:proxy_lost": 0.8965,
+  "fault:outage": 0.7869,
+  "fault:stuck": 0.8804,
+  "fault:offset": 0.717,
+  "fault:drift": 0.8013,
+  "fault:noise": 0.8379,
+  "fault:spike": 0.911
+ },
+ "crps_before": {
+  "normal": 0.2358,
+  "shortcut:sign_flip": 0.2522,
+  "shortcut:inversion": 0.2558,
+  "shortcut:lagged_inversion": 0.2541,
+  "shortcut:proxy_lost": 0.2346,
+  "fault:outage": 0.3314,
+  "fault:stuck": 0.2561,
+  "fault:offset": 0.3879,
+  "fault:drift": 0.3367,
+  "fault:noise": 0.2443,
+  "fault:spike": 0.2332
+ },
+ "crps_after": {
+  "normal": 0.2358,
+  "shortcut:sign_flip": 0.6358,
+  "shortcut:inversion": 0.2286,
+  "shortcut:lagged_inversion": 0.227,
+  "shortcut:proxy_lost": 0.2436,
+  "fault:outage": 0.3362,
+  "fault:stuck": 0.2505,
+  "fault:offset": 0.3947,
+  "fault:drift": 0.3232,
+  "fault:noise": 0.3057,
+  "fault:spike": 0.2314
+ },
+ "ece_before": {
+  "normal": 0.0425,
+  "shortcut:sign_flip": 0.0459,
+  "shortcut:inversion": 0.0432,
+  "shortcut:lagged_inversion": 0.0431,
+  "shortcut:proxy_lost": 0.0367,
+  "fault:outage": 0.1021,
+  "fault:stuck": 0.0566,
+  "fault:offset": 0.161,
+  "fault:drift": 0.1241,
+  "fault:noise": 0.0383,
+  "fault:spike": 0.039
+ },
+ "ece_after": {
+  "normal": 0.0425,
+  "shortcut:sign_flip": 0.1175,
+  "shortcut:inversion": 0.0306,
+  "shortcut:lagged_inversion": 0.0322,
+  "shortcut:proxy_lost": 0.0352,
+  "fault:outage": 0.1107,
+  "fault:stuck": 0.0451,
+  "fault:offset": 0.1718,
+  "fault:drift": 0.1018,
+  "fault:noise": 0.0643,
+  "fault:spike": 0.0306
+ },
+ "latency_ms": {
+  "forecast": 3.3382,
+  "monitor": 1.1651,
+  "full_repair": 15.7222
+ },
+ "reduction": {
+  "repair_vs_none_on_shortcut_breaks": {
+   "percent": -157.3000030517578,
+   "ci95": [
+    -267.6,
+    -41.7
+   ],
+   "per_seed": [
+    -134.9,
+    -181.5,
+    -159.0,
+    -121.7,
+    -221.4
+   ],
+   "first_half": -22.100000381469727,
+   "second_half": -237.60000610351562
+  },
+  "repair_vs_fault_training_on_shortcut_breaks": {
+   "percent": -230.39999389648438,
+   "ci95": [
+    -382.7,
+    -83.4
+   ],
+   "per_seed": [
+    -254.2,
+    -252.9,
+    -196.4,
+    -342.6,
+    -153.7
+   ],
+   "first_half": -48.79999923706055,
+   "second_half": -347.79998779296875
+  },
+  "repair_vs_none_on_sensor_faults": {
+   "percent": -13.600000381469727,
+   "ci95": [
+    -20.5,
+    -6.6
+   ],
+   "per_seed": [
+    -1.8,
+    -7.1,
+    -22.6,
+    -11.6,
+    -31.2
+   ],
+   "first_half": -6.900000095367432,
+   "second_half": -18.5
+  },
+  "repair_vs_fault_training_on_sensor_faults": {
+   "percent": -35.099998474121094,
+   "ci95": [
+    -44.2,
+    -27.0
+   ],
+   "per_seed": [
+    -41.5,
+    -24.4,
+    -28.9,
+    -90.2,
+    -6.9
+   ],
+   "first_half": -29.0,
+   "second_half": -39.400001525878906
+  },
+  "repair_vs_none_on_normal": {
+   "percent": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "per_seed": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "first_half": 0.0,
+   "second_half": 0.0
+  }
+ },
+ "rules": {
+  "1_error_cut_25_percent": 0.0,
+  "2_holds_in_both_halves": 0.0,
+  "3_detects_80_percent": false,
+  "4_normal_cost_within_5_percent": 1.0,
+  "5_better_uncertainty": false,
+  "6_added_latency_under_2ms": false,
+  "7_beats_training_on_faults": 0.0
+ },
+ "mean_detection_on_shortcut_breaks": 0.751,
+ "added_latency_ms": 12.38
+}
