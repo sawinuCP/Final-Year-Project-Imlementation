@@ -65,7 +65,7 @@ With no damage, version 5 beats every one of these trained models in both cases 
 
 ## What can be claimed
 
-- **Supported:** without repair, a broken shortcut makes the error very large, and version 5 cuts it by 83% to 94%. It keeps about the same error when nothing is broken in this task. It does this without the loss on working sensors that fault training caused.
+- **Supported:** without repair, a broken shortcut makes the error very large, and version 5 cuts it by 83% to 94%. It keeps about the same error when nothing is broken in this task.
 - **Not supported:** that version 5 is the best forecaster, the best method on SensorFault-Bench, or always better than simple baselines.
 
 The broken shortcuts are simulated, and our task has no published numbers from other projects.
