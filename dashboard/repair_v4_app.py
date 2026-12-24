@@ -108,7 +108,7 @@ with live:
     actual = future[:, TARGET]
     error = lambda p: float((p[0, :, TARGET] - actual).abs().mean() * std)
     a, b, c, d, e = st.columns(5)
-    a.metric("Warning", "Something is wrong" if alarm else "None")
+    a.metric("Warning", "Yes" if alarm else "No")
     b.metric("Sensor hidden", suspect if repaired else "None", help=f"Actually broken: {broken or 'none'}")
     c.metric("Mean error before repair", f"{error(out['before']):.1f} °C")
     d.metric("Mean error after repair", f"{error(out['after']):.1f} °C",

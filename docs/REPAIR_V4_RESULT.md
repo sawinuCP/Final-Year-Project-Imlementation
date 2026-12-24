@@ -39,7 +39,7 @@ Rule 8 was timed after the test, on one core with nothing else of ours running. 
 1. **Repair helps when the finder is sure.** Flips with a new rhythm were repaired correctly in every station 1 window and 89% of station 2 windows. On station 1 this cut their error from about 2.75 to 1.06.
 2. **Sign flips are still missed.** They were repaired correctly in 1% of station 1 windows and 8% of station 2 windows. They cause the largest remaining error.
 3. **Even a perfect finder does not beat the constant average on broken shortcuts.** With the oil sensor lost and HUFL hidden, the other five sensors say too little about oil temperature. This is a limit of the task as well as of the finder.
-4. **The finder did not carry over well to station 2.** Its warning rate there was half of station 1's.
+4. **The finder did not carry over well to station 2.** Its warning rate there was half of station 1's. It also hid a sensor in 17% of normal station 2 windows, which the 3.8% false alarm figure does not count, because warnings and repairs use separate limits. This did not raise the normal error.
 5. **Version 4 is much better than version 3 on normal data and ordinary faults, but worse on broken shortcuts.** It relies more on the shortcut, so it loses more when the shortcut breaks. The normal gain comes from forecaster training, not from repair.
 6. **The 90% limit is cautious.** "Always repair" had lower error on broken shortcuts at both stations, but it more than doubled that error in the easier case on station 1 (0.18 to 0.43). It was not the chosen design, so it is not the result.
 
