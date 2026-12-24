@@ -39,44 +39,55 @@ def blocked_error(x, y, ridge, blocks):
     return torch.stack(errors).mean().item()
 
 
+def growth(b):
+    """How fast the true target level moves away from its trusted average: variance = s0 + s1 * age."""
+    moved = (b.truth - b.ref[:, -1]).square()
+    return solve(torch.stack([torch.ones(len(b)), b.age], 1), moved[:, None], 0.0)[:, 0]
+
+
+def usual(spread, age):
+    return (spread[0] + spread[1] * age).clamp_min(0.05)
+
+
 class VirtualTarget:
     """Forecast of the target when the sensors in ``hidden`` may not be used."""
 
-    def __init__(self, b, hidden):
+    def __init__(self, b, hidden, sharpness=3):
         self.usable = [k for k in range(b.now.shape[2]) if k not in hidden]
-        n = len(b)
-        blocks = list(torch.arange(n).chunk(BLOCKS))
-        change, truth = self._change(b).mean(1), b.truth - b.ref[:, -1]
-        best = None
-        for r in range(len(self.usable) + 1):
-            for cols in itertools.combinations(self.usable, r):
-                x = torch.cat([change[:, list(cols)], self._drift(b)], 1)
-                for ridge in (1e-3, 1e-2, 1e-1):
-                    e = blocked_error(x, truth[:, None], ridge, blocks)
-                    if best is None or e < best[0]:
-                        best = (e, list(cols), ridge)
-        self.error, self.cols, ridge = best
-        self.weight = solve(torch.cat([change[:, self.cols], self._drift(b)], 1), truth[:, None], ridge)[:, 0]
+        d, blocks = len(self.usable), list(torch.arange(len(b)).chunk(BLOCKS))
+        x, y = self._inputs((b.now - b.ref[:, None]).mean(1, keepdim=True), b)[:, 0], (b.truth - b.ref[:, -1])[:, None]
+        # Fresh memories leave little to explain, so every window counts relative to the usual change for its age.
+        w = usual(growth(b), b.age).rsqrt()[:, None]
+        w = w / w.square().mean().sqrt()
+        x, y = x * w, y * w
+        errors, weights = [], []
+        for r in range(d + 1):
+            for cols in itertools.combinations(range(d), r):
+                cols = [*cols, d]
+                e, ridge = min((blocked_error(x[:, cols], y, v, blocks), v) for v in (1e-3, 1e-2, 1e-1))
+                full = torch.zeros(d + 1)
+                full[cols] = solve(x[:, cols], y, ridge)[:, 0]
+                errors.append(e)
+                weights.append(full)
+        # Average the formulas; one that predicts unseen seasons worse than the best counts less.
+        errors = torch.tensor(errors)
+        share = (-sharpness * (errors / errors.min() - 1)).softmax(0)
+        self.weight, self.error = share @ torch.stack(weights), (share @ errors).item()
         level, shape = self._read(b)
-        y = b.future - level[:, None]
-        ridge = min((0.03, 0.1, 0.3, 1.0, 3.0), key=lambda v: blocked_error(shape, y, v, blocks))
-        self.head = solve(shape, y, ridge)
+        left = b.future - level[:, None]
+        ridge = min((0.03, 0.1, 0.3, 1.0, 3.0), key=lambda v: blocked_error(shape, left, v, blocks))
+        self.head = solve(shape, left, ridge)
 
-    @staticmethod
-    def _change(b):
-        return b.now - b.ref[:, None]
-
-    @staticmethod
-    def _drift(b):
-        """Old readings drift back towards the long-run average (zero)."""
-        return (b.ref[:, -1] * b.age / 90)[:, None]
+    def _inputs(self, change, b):
+        """Sensor changes, and the pull of an old level back to the long-run average."""
+        pull = (b.ref[:, -1] * b.age / 90)[:, None, None].expand(-1, change.shape[1], 1)
+        return torch.cat([change[..., self.usable], pull], 2)
 
     def level(self, b):
         return self._read(b)[0]
 
     def _read(self, b):
-        w = self.weight
-        hourly = self._change(b)[..., self.cols] @ w[:-1] + self._drift(b) * w[-1] + b.ref[:, -1:]
+        hourly = self._inputs(b.now - b.ref[:, None], b) @ self.weight + b.ref[:, -1:]
         level = hourly.mean(1)
         old = b.old[..., -1]
         return level, torch.cat([hourly - level[:, None], old - old.mean(1, keepdim=True)], 1)
@@ -203,8 +214,7 @@ class RepairSystem:
         self.readers = [VirtualTarget(seen, lost)] + [VirtualTarget(seen, lost + [k]) for k in range(working)]
         self.finder = Finder(clean, early, see, working, rng, level=level)
 
-        moved = (seen.truth - seen.ref[:, -1]).square()
-        self.spread = solve(torch.stack([torch.ones(len(seen)), seen.age], 1), moved[:, None], 0.0)[:, 0]
+        self.spread = growth(seen)
         self.doubt = torch.tensor([r.error for r in self.readers])
 
     def plausible(self, b):
@@ -213,7 +223,7 @@ class RepairSystem:
         The log of a heavy-tailed density (Student t, 4 degrees of freedom) whose width grows with age as in training.
         """
         change = torch.stack([r.level(b) for r in self.readers], 1) - b.ref[:, -1:]
-        width = (self.spread[0] + self.spread[1] * b.age).clamp_min(0.05)[:, None] + self.doubt
+        width = usual(self.spread, b.age)[:, None] + self.doubt
         return -2.5 * (1 + change.square() / width / 4).log() - 0.5 * width.log()
 
     @torch.no_grad()
