@@ -22,6 +22,11 @@ from src.repair_v5.data import is_air, load
 from src.repair_v5.system import RepairSystem, observe
 
 AGES = (14, 45, 90)
+BLOCK = 48                                                # windows, four hours apart: errors are kept per 192 hours for the intervals
+
+
+def per_block(values):
+    return [round(v.sum().item(), 4) for v in values.split(BLOCK)]
 
 
 def reserved(station, period):
@@ -67,14 +72,16 @@ def main():
                         "no_repair": r["before"], "average_all": r["options"].mean(1), "median_all": r["options"].median(1).values,
                         "v5_hard": r["hard"], "v5_no_check": plain["soft"], "v5": r["soft"],
                         "perfect_finder": r["options"][torch.arange(len(b)), sensor + 1] if shift else r["before"]}
+                errors = {k: ((v - b.future).square() * b.real).sum(1) for k, v in forecasts.items()}
                 rows.append({
+                    "blocks": {k: per_block(v) for k, v in errors.items()}, "counts": per_block(b.real.sum(1)),
                     "station": a.station, "case": a.case, "seed": a.seed, "period": period, "age": age, "shift": shift or "normal",
-                    "windows": len(b), "mse": {k: (v - b.future).square()[b.real].mean().item() for k, v in forecasts.items()},
+                    "windows": len(b), "mse": {k: (v.sum() / b.real.sum()).item() for k, v in errors.items()},
                     "warned": r["alarm"].float().mean().item(), "repaired": r["repaired"].float().mean().item(),
                     "right": (r["suspect"] == sensor).float().mean().item()})
     a.out.mkdir(parents=True, exist_ok=True)
     path = a.out / f"{a.station}_{a.case}_{a.seed}_{'-'.join(a.periods)}.json"
-    path.write_text(json.dumps({"train_seconds": seconds, "rows": rows}, indent=1))
+    path.write_text(json.dumps({"train_seconds": seconds, "rows": rows}))
     print(path, round(seconds), "s to train")
 
 
