@@ -31,9 +31,11 @@ ETTh1 rows 0 to 11,520 only (training and validation months), one seed. **No tes
 | A finder that also sees how far the forecasts disagree | No better on broken links, worse on offset faults | Dropped |
 | Adding a simple network trained on damaged data | Normal error 0.34 against 0.12, and no gain when combined (one case tried) | Dropped in this form |
 | **Risk weighting:** keep version 5's finder, add the trusted week and the target sensor alone as fallback forecasts, and choose weights with the lowest expected error, given how likely each sensor is broken and how far its forecasts disagree | About 3% lower error than version 5, averaged over all groups | Kept |
-| **Risk weighting with fewer false alarms:** "nothing is wrong" counts 10 times more | About 5% lower error than version 5 | Kept, best so far |
+| **Risk weighting with fewer false alarms:** "nothing is wrong" counts 10 times more | About 5% lower error than version 5 | Kept, lowest average error so far |
+| **The same, but version 5's rule when the finder is more than 80% sure** | About 3% lower error than version 5. Broken links, target lost, period A: 0.375, against 0.343 for version 5 and 0.487 without this rule | Kept as the balanced option |
+| Training the finder with random extra level changes, so a new season looks normal | No help in period B (0.258 against 0.252), and normal error in period A rose from 0.124 to between 0.166 and 0.172 | Dropped |
 
-Error of the best version against version 5, lower is better:
+Error of the version with the lowest average error (without the 80% rule) against version 5, lower is better:
 
 | | Lost A | Lost B | Noisy A | Noisy B | Real sensors A | Real sensors B |
 |---|---|---|---|---|---|---|
@@ -50,8 +52,8 @@ Error of the best version against version 5, lower is better:
 
 ## Next steps
 
-1. Fix broken links in period A without losing the gains: use the plain version 5 rule when the finder is very sure, and risk weighting when it is not.
-2. Teach the finder that a new season is not a fault.
+1. Close the remaining gap on broken links in period A. The 80% rule closes most of it.
+2. Find another way to stop the finder from calling a new season a fault. Random level changes did not work.
 3. Try iTransformer with sensor hiding as one of the combined forecasts, and as a baseline.
 4. Repeat with five seeds, then freeze the design and write the test rules.
 
