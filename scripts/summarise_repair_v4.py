@@ -50,6 +50,22 @@ def summarise(paths):
             "median_ms": {k: round(float(np.median([r["median_ms"][k] for r in runs])), 2) for k in runs[0]["median_ms"]}}
 
 
+def pass_rules(lost, noisy, added_ms):
+    """Rules 1 to 8 of the frozen protocol for one station."""
+    a, e = lost["change"], lost["group_ot_mse"]
+    warned = float(np.mean([lost["rates"][c]["v4_alarm"] for c in BREAKS]))
+    versus = a["shortcut_breaks"]
+    return {"1_cut_25_percent": versus["v4_no_repair"]["percent"] >= 25 and versus["v4_no_repair"]["ci95"][0] > 0,
+            "2_beats_fault_training": versus["v4_fault_training"]["percent"] > 0 and versus["v4_fault_training"]["ci95"][0] > 0,
+            "3_normal_better_than_v3_and_average": a["normal"]["v3_repair"]["percent"] >= 25 and e["v4_repair"]["normal"] < e["training_mean"]["normal"],
+            "4_breaks_better_than_average": e["v4_repair"]["shortcut_breaks"] < e["training_mean"]["shortcut_breaks"],
+            "5_warns_80_percent": warned >= 0.8 and lost["rates"]["normal"]["v4_alarm"] <= 0.10,
+            "6_little_harm_elsewhere": a["normal"]["v4_no_repair"]["percent"] >= -1 and min(
+                a[g]["v4_no_repair"]["percent"] for g in ("sensor_faults", "new_faults")) >= -10,
+            "7_little_harm_in_easier_case": noisy["change"]["shortcut_breaks"]["v4_no_repair"]["percent"] >= -10,
+            "8_adds_under_2ms": None if added_ms is None else added_ms < 2}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("runs", type=Path, nargs="+")
