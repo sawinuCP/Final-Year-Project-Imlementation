@@ -68,19 +68,18 @@ On SensorFault-Bench the plain average is as good as version 6, so the gain come
 
 **What is measured.** The added networks break down in the test months. With the oil sensor lost and nothing broken, their error is 0.904, against 0.074 for version 5. Version 6 still gives them some weight. Version 6 learns its weights from training months, and there the networks looked more useful.
 
-**The likely reason.** The test months are much colder than the training year:
+**Correction (25 December 2026).** The first version of this page said that cold test months were the likely reason. A later check does not support that. We hid each season of the training year in turn and trained version 6 again (one seed). With winter hidden, version 6 was better than version 5 on average. With spring hidden, it failed in the same way as in the test months.
 
-| Rows | Dates | Mean oil temperature |
+**The cause we found.** The networks get the *level* of the oil temperature wrong when the trusted week is old, and version 6 expected much smaller errors from them than they really made. Error of the networks with the oil sensor lost and nothing broken, for a trusted week 45 and 90 days old:
+
+| Months | Expected by version 6 | Real |
 |---|---|---|
-| Training | July 2016 to June 2017 | 17.1 |
-| Development period A | August to October 2017 | 13.2 |
-| Development period B | August to October 2016 | 22.4 |
-| Test | October 2017 to February 2018 | 4.8 |
-| Later | February to June 2018 | 8.4 |
+| Test months | 0.25 and 0.26 | 0.81 and 1.25 |
+| Hidden spring | 0.20 to 0.23 | 0.64 to 0.89 |
 
-In the test months, 61% of readings are below the lowest 5% of the training year. Networks often fail outside the range they were trained on. This fits the results, but we did not test it separately.
+Because the expected error was so low, version 6 gave the networks too much weight. We looked at the test months only to explain this result, after the test was finished.
 
-**The weakness in our own checking.** Both development periods fall in August to October. Version 6 was better than version 5 in all 16 development comparisons, but no cold months were among them. Three seeds could not show this, because every seed used the same months.
+**The weakness in our own checking.** Both development periods fall in August to October. Version 6 was better than version 5 in all 16 development comparisons, but winter and spring were never checked. Three seeds could not show this, because every seed used the same months.
 
 ## What can be claimed
 
@@ -91,5 +90,5 @@ In the test months, 61% of readings are below the lowest 5% of the training year
 ## If there is a next version
 
 - Choose the design on months from all seasons, including winter 2016 to 2017.
-- Limit how much weight the networks get when readings leave the training range.
+- Stop the networks from setting the level themselves, and measure their errors more honestly before giving them weight.
 - ETTh1's test months have now been scored for versions 3 to 6, so they cannot confirm a new version. The Beijing data kept aside is still unscored.
