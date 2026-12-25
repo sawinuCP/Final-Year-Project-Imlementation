@@ -1,22 +1,32 @@
-"""CausalTSF-Repair v6: a pool of forecasts with safe fallbacks, and a gate trained on forecast error.
+"""CausalTSF-Repair v6: combine safe forecasts by risk.
 
-v5 asked "which sensor is broken?" and could only leave out one sensor. v6 asks "which forecast will be
-most accurate?" and adds two forecasts that need no other sensor: the trusted week alone, and the target
-sensor alone. The gate learns the weights from damaged training windows, with forecasts made by readers
-that never saw those windows.
+v5 asks "which sensor is broken?" and averages forecasts that leave one sensor out. v6 keeps v5's readers
+and finder and changes the last step:
+
+1. More forecasts to choose from: the trusted week alone, the target sensor alone (if it works), and the
+   average of seven small iTransformers trained with random sensors hidden ("exogenous dropout",
+   arXiv 2607.05452). No simulated fault is used to train them.
+2. The errors all forecasts make together are measured on training months they were not trained on, once
+   for "nothing is wrong" and once for each broken sensor.
+3. For every window, the weights minimise the expected squared error, given the finder's probabilities and
+   how far each forecast that uses a suspect sensor has moved away from the forecasts that do not.
 """
 
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
 
 from src.repair_v4 import finder as v4_finder
 from src.repair_v4.finder import damage as break_one
-from src.repair_v4.system import BANDS, FINDER_KINDS, BandAgreement, Scorer
-from src.repair_v5.system import Finder, VirtualTarget, damage, growth, usual
+from src.repair_v4.system import FINDER_KINDS
+from src.repair_v5 import system as v5
+from src.repair_v5.forecasters import Informed, predict
 
-GAP = 192                                                 # hours between windows used to fit and to practise on
+GAP = 192                                                 # hours between the windows used to fit and to measure errors
+AGE_EDGES = (30.0, 60.0)                                  # errors are measured for three ages of the trusted week
+PRIOR = 10.0                                              # faults are rarer in use than in the finder's training
+CAUTION = 3.0                                             # weight of the disagreement with the unaffected forecasts
+FORBIDDEN = 1e3
 
 
 class Pool:
@@ -28,21 +38,37 @@ class Pool:
         hidden = [lost] + [lost + [k] for k in range(working)] + [list(range(c))]
         if not lost:
             hidden.append(list(range(c - 1)))
-        self.readers = [VirtualTarget(seen, h) for h in hidden]
-
-    def __len__(self):
-        return len(self.readers)
-
-    def levels(self, b):
-        return torch.stack([r.level(b) for r in self.readers], 1)
+        self.readers = [v5.VirtualTarget(seen, h) for h in hidden]
 
     def __call__(self, b):
         """Forecasts [n, readers, hours] and target levels [n, readers]."""
-        return torch.stack([r(b) for r in self.readers], 1), self.levels(b)
+        return torch.stack([r(b) for r in self.readers], 1), torch.stack([r.level(b) for r in self.readers], 1)
+
+
+def unaffected(working):
+    """[case, forecast]: which forecasts stay valid when nothing (case 0) or sensor k - 1 (case k) is broken."""
+    readers = working + 2 + (working == 7)
+    good = torch.zeros(working + 1, readers + 1, dtype=torch.bool)
+    good[0], good[:, working + 1], good[:, -1] = True, True, True          # trusted week; the networks learned to work without any one sensor
+    good[torch.arange(1, working + 1), torch.arange(1, working + 1)] = True
+    if working == 7:
+        good[1:7, working + 2] = True                                      # the target alone, unless the target is broken
+    return good
+
+
+def lowest_error(m, steps=300):
+    """Weights that are not negative and sum to one and minimise w' m w, by exponentiated gradient."""
+    m = m / m.diagonal(dim1=1, dim2=2).amin(1)[:, None, None]
+    w = torch.full(m.shape[:2], 1 / m.shape[1])
+    rate = 1 / m.diagonal(dim1=1, dim2=2).amax(1, keepdim=True).clamp(max=20)
+    for _ in range(steps):
+        g = (m @ w[..., None])[..., 0]
+        w = (w.log() - rate * (g - (w * g).sum(1, keepdim=True))).softmax(1).clamp_min(1e-9)
+    return w / w.sum(1, keepdim=True)
 
 
 def wear(b, working, relations, rng, most=4):
-    """Partial damage to one to four sensors at once. Severity is uniform, so most cases are mild."""
+    """Partial damage to one to four sensors at once. Severity is uniform, so most cases are mild. Development tests only."""
     ref, x = b.ref[:, None], b.now
     count = torch.randint(1, most + 1, (len(b),), generator=rng)
     order = torch.rand(len(b), working, generator=rng).argsort(1)
@@ -53,101 +79,85 @@ def wear(b, working, relations, rng, most=4):
     return b.replace(now=x)
 
 
-class GateNet(nn.Module):
-    def __init__(self, channels, bands, slow, working, readers):
-        super().__init__()
-        self.working, self.base = working, Scorer(channels)
-        self.shared = nn.Sequential(nn.Linear(bands + 8, 96), nn.GELU(), nn.Dropout(0.3), nn.Linear(96, 48), nn.GELU())
-        self.name, self.blame = nn.Parameter(torch.zeros(channels, 8)), nn.Linear(48, 1)
-        self.rest = nn.Sequential(nn.Dropout(0.2), nn.Linear(slow + 48 + 3 * readers, 128), nn.GELU(), nn.Dropout(0.4),
-                                  nn.Linear(128, 64), nn.GELU(), nn.Dropout(0.3), nn.Linear(64, readers))
+def train_network(clean, see, working, rng, hide=0.3, epochs=14, rate=5e-4, batch=64):
+    """iTransformer on version 5's readings. A hidden sensor shows no change since the trusted week, and the others are scaled up."""
+    net = Informed("iTransformer")
+    opt = torch.optim.AdamW(net.parameters(), lr=rate, weight_decay=1e-2)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs)
+    for _ in range(epochs):
+        net.train()
+        x = see(clean, rng)
+        for i in torch.randperm(len(x), generator=rng).split(batch):
+            b = x[i]
+            keep = (torch.rand(len(b), 1, b.now.shape[2], generator=rng) >= hide) / (1 - hide)
+            keep[..., -1] = 1                                              # the target sensor is never hidden
+            ref = b.ref[:, None]
+            loss = (net(b.replace(now=(b.now - ref) * keep + ref)) - clean.future[i]).square().mean()
+            opt.zero_grad(); loss.backward(); opt.step()
+        schedule.step()
+    return net.eval()
 
-    def forward(self, bands, slow, moves):
-        v = self.shared(torch.cat([self.base.compare(bands), self.name[None].expand(len(bands), -1, -1)], -1))
-        out = self.rest(torch.cat([slow, v.mean(1), moves], 1))
-        blame = self.blame(v)[:, :self.working, 0]
-        return out + torch.cat([out.new_zeros(len(out), 1), blame, out.new_zeros(len(out), out.shape[1] - 1 - self.working)], 1)
+
+def left_out(clean, folds, step=2):
+    """Blocks of windows and, for each, the training windows at least ``GAP`` hours away from it."""
+    at = torch.arange(len(clean))
+    return [(h, at[(at < h[0] - GAP // step) | (at > h[-1] + GAP // step)]) for h in at.chunk(folds)]
 
 
-class Gate:
-    """Average of several gate networks. Uses v5's views of the data."""
-
-    def __init__(self, clean, see, working, rng, members=5, epochs=15, folds=6, objective="relative", mix=(0.35, 0.45, 0.2)):
-        n, at = len(clean), torch.arange(len(clean))
-        seen = see(clean, rng)
-        self.relations = v4_finder.Relations(seen.now - seen.ref[:, None]), v4_finder.Relations(seen.now)
-        normal = Finder._view(seen)
-        self.agreement, self.all, self.spread = BandAgreement(normal), v4_finder.Relations(normal), growth(seen)
-        held = [h for h in at.chunk(folds)]
-        step = 2                                          # windows are two hours apart in training
-        parts = []
-        for h in held:
-            rest = at[(at < h[0] - GAP // step) | (at > h[-1] + GAP // step)]
-            parts.append((h, BandAgreement(normal[rest]), Pool(seen[rest], working)))
-
-        def fresh(c):
-            x, u = see(c, rng), torch.rand(len(c), 1, 1, generator=rng)
-            one = damage(x, torch.randint(working, (len(c),), generator=rng), self.relations, rng)
-            many = wear(x, working, self.relations, rng)
-            return x.replace(now=torch.where(u < mix[0], x.now, torch.where(u < mix[0] + mix[1], one.now, many.now)))
-
-        def draw():
-            rows = []
-            for h, agreement, pool in parts:
-                x = fresh(clean[h])
-                f, level = pool(x)
-                rows.append((*self._inputs(x, level, agreement), f, clean.future[h]))
-            return [torch.cat(v) for v in zip(*rows)]
-
-        first = draw()
-        self.norm = [(v.mean(0), v.std(0) + 1e-3) for v in first[:3]]
-        readers = first[3].shape[1]
-        self.nets = []
-        for _ in range(members):
-            net = GateNet(first[0].shape[2], 6 * first[0].shape[3], first[1].shape[1], working, readers)
-            opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=5e-2)
-            schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs)
-            for _ in range(epochs):
-                *inputs, f, y = draw()
-                inputs = self._scale(inputs)
-                each = (f - y[:, None]).square().mean(2)
-                scale = 0.05 + each.median(1).values if objective == "relative" else torch.ones(len(y))
-                net.train()
-                for i in torch.randperm(len(y), generator=rng).split(128):
-                    w = net(*[v[i] for v in inputs]).softmax(1)
-                    loss = (((w[..., None] * f[i]).sum(1) - y[i]).square().mean(1) / scale[i]).mean()
-                    opt.zero_grad(); loss.backward(); opt.step()
-                schedule.step()
-            self.nets.append(net.eval())
-
-    def _inputs(self, b, level, agreement):
-        now, before = agreement(Finder._view(b)), agreement(Finder._view(Finder._trusted(b)))
-        slow = []
-        for x in (Finder._view(b), Finder._view(Finder._trusted(b))):
-            z = torch.fft.rfft(torch.cat([x, x - self.all.estimate(x)], -1), dim=1)[:, :13] / 10
-            slow += [z.real.flatten(1), z.imag.flatten(1)]
-        width = usual(self.spread, b.age).sqrt()[:, None]
-        move = (level - b.ref[:, -1:]) / width            # how large a change each reader claims, for this age
-        apart = level - level.median(1, keepdim=True).values
-        seen = level - b.now[..., -1].median(1, keepdim=True).values
-        return torch.cat([now, now - before], 3), torch.cat([*slow, b.ref[:, -1:], b.age[:, None] / 90], 1), torch.cat([move, apart, seen], 1)
-
-    def _scale(self, inputs):
-        return [((v - m) / s).clamp(-6, 6) for v, (m, s) in zip(inputs, self.norm)]
-
-    @torch.no_grad()
-    def __call__(self, b, level):
-        x = self._scale(self._inputs(b, level, self.agreement))
-        return torch.stack([net(*x).softmax(1) for net in self.nets]).mean(0)
+def average(nets, b):
+    return torch.stack([predict(n, b) for n in nets]).mean(0)
 
 
 class RepairSystem:
-    def __init__(self, clean, see, working, rng, **options):
-        self.pool = Pool(see(clean, rng), working)
-        self.gate = Gate(clean, see, working, rng, **options)
+    """``clean`` holds training windows two hours apart, ``early`` a short later period to calibrate the finder."""
+
+    def __init__(self, clean, early, see, working, rng, step=2, folds=(6, 20)):
+        self.v5 = v5.RepairSystem(clean, early, see, working, rng, level=0.0)
+        self.v5.finder.calibrate(see(early, rng))                          # only for the warning light, not for the forecast
+        self.working, self.good = working, unaffected(working)
+        seen = see(clean, rng)
+        self.relations = v4_finder.Relations(seen.now - seen.ref[:, None]), v4_finder.Relations(seen.now)
+        self.pool = Pool(seen, working)
+        self.networks = [train_network(clean, see, working, rng)]
+        self.errors = self._joint_errors(clean, seen, see, rng, step, *folds)
+        blocked = FORBIDDEN * torch.diag_embed((~self.good).float())[None]
+        self.plan = lowest_error((self.errors + blocked).flatten(0, 1), 3000).view(self.errors.shape[:3])
+        both = self.good[:, :, None] & self.good[:, None, :]
+        self.usual = torch.where(both[None], self.errors, self.errors[:, :1])
+
+    def _joint_errors(self, clean, seen, see, rng, step, net_folds, reader_folds):
+        """[age, case, forecast, forecast]: average product of errors on months left out of the fit."""
+        blocks = left_out(clean, net_folds, step)
+        nets = [train_network(clean[rest], see, self.working, rng) for _, rest in blocks]
+        self.networks += nets                                              # all seven are used later
+        pools = [(h, Pool(seen[rest], self.working)) for h, rest in left_out(clean, reader_folds, step)]
+        group, out = self._age(clean), []
+        for k in range(self.working + 1):
+            x = see(clean, rng)
+            if k:
+                x = v5.damage(x, torch.full((len(x),), k - 1), self.relations, rng)
+            with torch.no_grad():
+                f = torch.cat([torch.cat([p(x[h])[0] for h, p in pools]), torch.cat([predict(n, x[h]) for n, (h, _) in zip(nets, blocks)])[:, None]], 1)
+            e = f - clean.future[:, None]
+            joint = e @ e.transpose(1, 2) / e.shape[2]
+            out.append(torch.stack([joint[group == a].mean(0) for a in range(len(AGE_EDGES) + 1)]))
+        return torch.stack(out, 1)
+
+    @staticmethod
+    def _age(b):
+        return torch.bucketize(b.age, torch.tensor(AGE_EDGES))
 
     @torch.no_grad()
     def __call__(self, b):
-        f, level = self.pool(b)
-        w = self.gate(b, level)
-        return {"before": f[:, 0], "soft": (w[..., None] * f).sum(1), "options": f, "weights": w}
+        old = self.v5(b)
+        p = old["probabilities"].clone()
+        p[:, 0] *= PRIOR
+        p = p / p.sum(1, keepdim=True)
+        f, a = torch.cat([self.pool(b)[0], average(self.networks, b)[:, None]], 1), self._age(b)
+        safe = torch.einsum("nke,neh->nkh", self.plan[a], f)                 # best forecast from the unaffected ones, per case
+        moved = (f[:, None] - safe[:, :, None]) * ~self.good[None, :, :, None]
+        risk = torch.einsum("nk,nkeg->neg", p, self.usual[a])
+        risk = risk + CAUTION * torch.einsum("nk,nkeh,nkgh->neg", p, moved, moved) / f.shape[2]
+        w = lowest_error(risk)
+        return {"v6": (w[..., None] * f).sum(1), "v5": old["soft"], "before": old["before"], "network": f[:, -1], "options": f,
+                "weights": w, "probabilities": p, "average": (old["soft"] + f[:, -1]) / 2}

@@ -33,29 +33,33 @@ ETTh1 rows 0 to 11,520 only (training and validation months), one seed. **No tes
 | **Risk weighting:** keep version 5's finder, add the trusted week and the target sensor alone as fallback forecasts, and choose weights with the lowest expected error, given how likely each sensor is broken and how far its forecasts disagree | About 3% lower error than version 5, averaged over all groups | Kept |
 | **Risk weighting with fewer false alarms:** "nothing is wrong" counts 10 times more | About 5% lower error than version 5 | Kept, lowest average error so far |
 | **The same, but version 5's rule when the finder is more than 80% sure** | About 3% lower error than version 5. Broken links, target lost, period A: 0.375, against 0.343 for version 5 and 0.487 without this rule | Kept as the balanced option |
+| Adding the date, so the lost target can follow the season | Much worse with an old trusted week: one error rose from 0.42 to 1.93. One year of training data is too short | Dropped |
+| iTransformer trained on damaged windows, averaged half and half with version 5 | Broken links, target lost: 0.343 to 0.226 (A) and 0.503 to 0.242 (B). But normal error rises, for example 0.146 to 0.233 (noisy, B) | Average dropped, network kept |
+| Hiding 0%, 30% or 60% of the sensors while also training on damage | Very similar results | See the last rows |
+| One iTransformer inside risk weighting, with its errors measured on months it was not trained on | Seed 1 looked good everywhere. Seed 2 was worse than version 5 on broken links in 2 of 4 cases, and 15% worse on normal data in one case | Not steady enough |
+| Average of seven networks inside risk weighting | Better than one network with seed 2 | Kept |
+| **The same seven networks trained only with sensor hiding, without simulated faults** | Level with or better than version 5 in every group with seed 2 | **Final design** |
 | Training the finder with random extra level changes, so a new season looks normal | No help in period B (0.258 against 0.252), and normal error in period A rose from 0.124 to between 0.166 and 0.172 | Dropped |
 
-Error of the version with the lowest average error (without the 80% rule) against version 5, lower is better:
+Error of the final design with **seed 3, which was not used for any choice**. Lower is better. Period B is on a larger scale than in the first experiments, because the data is now standardised on that period's own training rows:
 
 | | Lost A | Lost B | Noisy A | Noisy B | Real sensors A | Real sensors B |
 |---|---|---|---|---|---|---|
-| Normal, version 5 | 0.124 | 0.193 | 0.124 | 0.146 | 0.109 | 0.252 |
-| Normal, new | 0.118 | 0.167 | 0.117 | 0.140 | 0.106 | 0.204 |
-| Broken links, version 5 | **0.343** | 0.503 | **0.194** | 0.204 | | |
-| Broken links, new | 0.487 | **0.391** | 0.221 | 0.203 | | |
-| Sensor faults, version 5 | 0.286 | 0.251 | 0.208 | 0.194 | 0.196 | 0.253 |
-| Sensor faults, new | 0.263 | 0.233 | 0.178 | 0.186 | 0.191 | 0.230 |
+| Normal, version 5 | 0.125 | 0.386 | 0.127 | 0.399 | 0.108 | 0.406 |
+| Normal, plain average | 0.113 | 0.510 | 0.128 | 0.517 | 0.105 | 0.456 |
+| Normal, version 6 | 0.107 | 0.384 | 0.114 | 0.390 | 0.103 | 0.377 |
+| Broken links, version 5 | 0.323 | 0.485 | 0.200 | 0.459 |  |  |
+| Broken links, plain average | 0.198 | 0.492 | 0.168 | 0.509 |  |  |
+| Broken links, version 6 | 0.210 | 0.453 | 0.179 | 0.419 |  |  |
+| Sensor faults, version 5 | 0.322 | 0.525 | 0.220 | 0.489 | 0.203 | 0.488 |
+| Sensor faults, plain average | 0.167 | 0.521 | 0.171 | 0.517 | 0.196 | 0.496 |
+| Sensor faults, version 6 | 0.184 | 0.445 | 0.159 | 0.408 | 0.195 | 0.421 |
 
-**Not solved:** broken links are worse than version 5 in period A. That is the project's main problem, so this is not yet an improvement we can accept.
+Version 6 is better than version 5 in all 16 columns and groups above. The gain is small on normal data in period B and on broken links with a lost target in period B.
 
-**Useful finding:** with real, undamaged sensors in period B, version 5's repair raises the error from 0.140 to 0.252. The finder mistakes an unfamiliar season for a fault. This may also be why repair hurts under noise and spikes.
+**The plain average is a serious rival.** In period A it beats version 6 on broken links. In period B it is clearly worse. Version 6's advantage is that it is steady across both periods, not that it wins everywhere.
 
-## Next steps
-
-1. Close the remaining gap on broken links in period A. The 80% rule closes most of it.
-2. Find another way to stop the finder from calling a new season a fault. Random level changes did not work.
-3. Try iTransformer with sensor hiding as one of the combined forecasts, and as a baseline.
-4. Repeat with five seeds, then freeze the design and write the test rules.
+**Why it works.** The networks alone are worse than version 5 on normal data, but they make different mistakes, so they help when the readers cannot be trusted. The measured errors decide how much share they get.
 
 ## A fair final test
 
