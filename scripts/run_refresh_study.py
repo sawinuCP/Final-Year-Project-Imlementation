@@ -33,6 +33,8 @@ def main():
     start = time.time()
     clean, val = load("station1", "train", 2, None, rng), load("station1", "val", 1, None, rng)
     system = RepairSystem(clean, val[torch.arange(0, len(val) // 4, 2)], see, working, rng, level=0.0)
+    cut = len(val) // 4
+    system.finder.calibrate(see(val[torch.arange(cut + 192, len(val), 4)], rng))        # only for the warning light
     faded, rows, trained = FadedMemory(see(clean, rng)), [], time.time() - start
     for period in ("test", "later"):
         for age in AGES:
