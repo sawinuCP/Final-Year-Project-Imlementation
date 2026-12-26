@@ -44,6 +44,15 @@ def table(rows):
     return out
 
 
+def overall(groups, cells, rival):
+    """Geometric mean, over sets and kinds of data, of version 7's error divided by the rival's. Below 1 is better."""
+    point = lambda rows, m: np.mean([r["mse"][m] for r in rows])
+    ratio = np.exp(np.mean([np.log(point(groups[c], BASE) / point(groups[c], rival)) for c in cells]))
+    many = np.exp(np.mean([np.log(draws(groups[c], BASE) / draws(groups[c], rival)) for c in cells], 0))
+    return {"ratio": float(ratio), "interval": np.percentile(many, [2.5, 97.5]).tolist(),
+            "worst": float(max(point(groups[c], BASE) / point(groups[c], rival) for c in cells))}
+
+
 def main():
     groups = collections.defaultdict(list)
     for path in sorted(glob.glob(sys.argv[1])):
@@ -64,7 +73,7 @@ def main():
                 "clean": clean[m]["error"], "worst": faults[worst][m]["error"], "worst_fault": worst,
                 "worst_ratio": faults[worst][m]["error"] / clean[m]["error"], "mean_fault": float(np.mean([v[m]["error"] for v in faults.values()]))}
     for k, v in result.items():
-        if " | - " in k:
+        if " | - " in k or k == "overall":
             continue
         print("\n" + k)
         for m, r in v.items():
@@ -72,6 +81,14 @@ def main():
                 print(f"  {m:38s} clean {r['clean']:.3f}  mean fault {r['mean_fault']:.3f}  worst {r['worst']:.3f} x{r['worst_ratio']:.2f} {r['worst_fault']}")
             else:
                 print(f"  {m:38s} {r['error']:.3f} sd {r['seed_sd']:.3f}   version 7 cuts {r['v7_cut']:7.1f}% [{r['interval'][0]:.0f}, {r['interval'][1]:.0f}]")
+    result["overall"] = {}
+    for part, keep in (("ETTh1", ("lost", "noisy")), ("unseen", ("unseen",))):
+        cells = [k for k in groups if k[0].split()[0] in keep and not k[2].startswith("- ")]
+        if cells:
+            result["overall"][part] = {m: overall(groups, cells, m) for m in groups[cells[0]][0]["mse"] if m != BASE}
+            print(f"\noverall, {part}: error of version 7 divided by the rival's, over {len(cells)} sets")
+            for m, r in result["overall"][part].items():
+                print(f"  {m:38s} {r['ratio']:.3f} [{r['interval'][0]:.3f}, {r['interval'][1]:.3f}]  worst set {r['worst']:.2f}")
     if len(sys.argv) > 2:
         json.dump(result, open(sys.argv[2], "w"), indent=1)
 

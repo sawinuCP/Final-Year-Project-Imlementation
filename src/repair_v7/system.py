@@ -23,7 +23,7 @@ from src.repair_v5.data import HORIZON, LOOKBACK, TRUSTED
 from src.repair_v5.forecasters import ITransformer
 from src.repair_v6.system import AGE_EDGES, CAUTION, FORBIDDEN, PRIOR, Pool, average, lowest_error, unaffected
 
-MIX = 0.0
+MIX = 0.5
 SPAN = LOOKBACK + HORIZON
 
 

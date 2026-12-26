@@ -75,7 +75,7 @@ def main():
     clean, early = windows(data, real, *fit, 2, None, rng), windows(data, real, *check, 2, None, rng)
     old = v6.RepairSystem(clean, early, see, working, rng)
     new = v7.RepairSystem(clean, early, see, working, rng, base=old.v5)
-    rival = seven_on_faults(clean, see, working, old.relations, rng)
+    rival = None if a.task == "unseen" else seven_on_faults(clean, see, working, old.relations, rng)
     seconds, rows = time.time() - start, []
 
     own = case != "plain"
@@ -92,8 +92,9 @@ def main():
                 r, s = new(x), old(x)
                 out = {"version 7": r["v7"], "version 6": s["v6"], "version 5": r["v5"], "no repair": r["before"], "networks of version 7": r["network"],
                        "average of version 5 and networks": r["average"], "iTransformer, sensor hiding": s["network"],
-                       "iTransformer, fault training": v6.average(rival, x),
                        "old reading": b.ref[:, -1:].expand_as(b.future), "last value": x.now[:, -1:, -1].expand_as(b.future)}
+                if rival:
+                    out["iTransformer, fault training"] = v6.average(rival, x)
                 count = b.real.sum(1).clamp_min(1)         # hours of the future that were really measured
                 error = {k: ((v - b.future).square() * b.real).sum(1) / count for k, v in out.items()}
                 rows.append({"task": a.task, "case": case, "station": a.station if a.task == "unseen" else "ETTh1", "seed": a.seed, "period": period,
